@@ -24,7 +24,7 @@ To allow clean repository diffing and clear attribution of proposals, Revision 3
 6. **Implementation neutrality:** Keeps the main specification focused on open specifications and drafts (context provenance records, runtime trust records, evidence layers, and generic processor adapters), moving specific commercial and proprietary runtime implementations into [Annex A](#annex-a-example-implementations-and-runtime-profiles).
 7. **Community Group work item separation:** Isolates admission hooks (H0–H6) and continuous authorization event profiles as standalone Community Group work item specifications in [Annex B](#annex-b-community-group-work-items-and-interoperability-specifications).
 8. **SCITT-backed observer independence & Decision Records:** Resolves the operational bottleneck of third-party key management by anchoring witness observations and policy evaluations in **SCITT (RFC 9943)** transparency ledgers. Sets out an opinionated ecosystem rationale on immutable **Decision Records** in [Annex C](#annex-c-decision-records-in-agentic-commerce-ecosystem-rationale-and-opinionated-perspective).
-9. **WebMCP alignment:** Integrates the proposed discovery, out-of-band PEP enforcement, Decision Records, and SCITT transparency receipts with the Model Context Protocol (MCP) for web and browser agents in [Annex D](#annex-d-alignment-with-webmcp-model-context-protocol-for-web-and-browser-agents).
+9. **WebMCP alignment:** Integrates the proposed discovery, admission appraisal, out-of-band PEP enforcement, Decision Records, and SCITT transparency receipts with WebMCP (W3C Web Machine Learning CG draft) in [Annex D](#annex-d-alignment-with-webmcp-w3c-web-machine-learning-cg-draft).
 
 ### 1.1 Architectural Seams, Revision 3 Gaps, and NIST Principles
 
@@ -1028,127 +1028,137 @@ sequenceDiagram
 
 ---
 
-## Annex D: Alignment with WebMCP (Model Context Protocol for Web and Browser Agents)
+## Annex D: Alignment with WebMCP (W3C Web Machine Learning CG draft)
 
-*(Informative annex: details how the discovery, admission, continuous authorization, and verifiable evidence patterns in this specification govern browser-side agent tools and client-hosted MCP servers within WebMCP environments.)*
+*(Informative annex: details how the discovery, admission, continuous authorization, and verifiable evidence patterns in this specification govern in-page agent tools within WebMCP browser environments.)*
 
-### D.1 The WebMCP Context and the Transactional Trust Vacuum
+### D.1 WebMCP Architecture and the Agentic Commerce Gap
 
-The **Model Context Protocol (MCP)** [MCP] establishes an open standard for connecting AI models to local and remote tools, prompts, and resources. **WebMCP** [WEBMCP] extends this architecture into the web browser ecosystem, enabling web applications, browser extensions, and SaaS portals to expose capabilities to autonomous agents over JSON-RPC (using WebSockets, Server-Sent Events, or browser `window.postMessage` / iframe boundaries).
+The **WebMCP** specification ([W3C Web Machine Learning Community Group draft][WEBMCP] and Chrome AI documentation) defines an in-browser JavaScript API (`document.modelContext` / `navigator.modelContext`) that enables web pages to register client-side tools directly into the browser runtime:
+* **Tool Registration:** A web page registers functions via `document.modelContext.registerTool({ name, description, parameters, execute })`.
+* **Tool Discovery & Events:** The browser or assistive agent inspects registered tools bound to the page's security `origin`, listening for lifecycle events such as `toolchange` (when tools are dynamically added, modified, or removed by the page), `toolactivated`, and `toolcancel`.
+* **Tool Execution:** The browser agent invokes the tool via `executeTool(name, input)`. The tool function executes directly inside the web page's JavaScript execution context, utilizing the user's existing session, cookies, and page state.
 
-In an agentic commerce scenario, a WebMCP server on a merchant domain (or client-side browser integration) exposes commerce tools to a shopping agent:
-* `catalog_search(query, category)`
-* `cart_add(item_id, quantity, options)`
-* `checkout_quote(cart_id, shipping_address)`
-* `checkout_dispatch(cart_id, payment_details, max_amount)`
+The WebMCP explainer notes that while a page "can be thought of as an in-page MCP server," WebMCP is **not** MCP carried over network transports (JSON-RPC, WebSockets, or SSE). Rather, it is a native DOM/browser API designed for user-agent and assistive interactions inside a web page. Fully autonomous headless agents with no browser UI are an explicit non-goal.
 
-While WebMCP provides clean primitives for tool declaration (`tools/list`) and tool invocation (`tools/call`), it operates within a **transactional trust vacuum**:
-1. **Unchecked Ambient Authority:** Standard WebMCP has no concept of cryptographic purchase mandates. Once an agent is granted access to a WebMCP server, a call to `checkout_dispatch` executes with whatever parameters the LLM generates, leaving the user vulnerable to tool parameter hallucinations or unintended overcharges.
-2. **Indirect Prompt Injection Risks:** Malicious or untrusted merchant websites can inject adversarial instructions into tool descriptions, schema metadata, or resource templates (`resources/read`), hijacking the agent's context and tricking it into calling `checkout_dispatch` on attacker-controlled terms.
-3. **No Verifiable Authorization or Audit Receipts:** Standard WebMCP logs JSON-RPC calls only in ephemeral client/server memory. There is no cryptographic link between the user's intent, the policy evaluation that authorized the purchase, and the financial effect. If a customer disputes a transaction, standard WebMCP cannot prove what was authorized versus what the model emitted.
+While WebMCP provides an elegant, ergonomic model for web pages to expose transactional tools (such as `add_to_cart` or `checkout`), conducting financial transactions via in-page scripts reveals critical security and governance gaps:
+1. **Origin Verification is Not Legal Accreditation (Hook H0 / H1):** WebMCP tools are scoped to the page's security `origin` (e.g., `https://shop.example`). However, HTTPS origin control proves only that the script came from that domain; it does not prove that the shop is an accredited, registered legal business rather than a look-alike storefront.
+2. **Dynamic Tool Mutation & Indirect Injection (Hook H2):** Because pages can register or mutate tools at runtime (`toolchange`), a compromised third-party script or ad tag could alter tool descriptions, inject adversarial prompt instructions, or manipulate input parameters.
+3. **Unchecked Client-Side Authority (Hook H3 / H4):** When an agent invokes `executeTool("checkout", input)`, the browser executes the tool with whatever arguments the model generated. If the agent hallucinated or was influenced by adversarial on-page text, the script could trigger an unauthorized order.
+4. **Execution in Untrusted Client Space:** The web page runs in the user's browser, but the code was delivered by the merchant. The client-side script itself cannot be the sole verification or enforcement authority for financial commitments. Verification must occur at two boundaries:
+   - In the **browser / agent host** (via an Out-of-Band PEP before `executeTool()` is called);
+   - In the **merchant's backend API** (before funds are pre-authorized or orders fulfilled).
+5. **Absence of Immutable Audit Evidence (Hook H6):** Standard WebMCP executions leave no cryptographic trail connecting the user's mandate to the merchant's backend order. In a dispute, neither party has tamper-evident proof of what was authorized versus what was executed.
 
 ---
 
-### D.2 Layering Trust Seams onto WebMCP
+### D.2 Layering Trust Seams onto WebMCP Primitives
 
-This specification maps directly onto WebMCP primitives, retrofitting enterprise zero-trust security and NIST SP 800-207 principles onto the protocol without breaking backward compatibility:
+The admission, authorization, and evidence hooks defined in this specification map cleanly onto WebMCP's browser lifecycle:
 
-| WebMCP Primitive | Trust Seam / Proposal Extension | Operational Mechanism & Invariant |
+| WebMCP DOM Primitive | Trust Seam / Proposal Extension | Operational Mechanism & Invariant |
 |---|---|---|
-| **Server Connection** | **Discovery & Admission Appraisal (Hooks H0 & H1)** | The WebMCP client verifies the merchant's ARD manifest (`/.well-known/ard`) and legal entity accreditation before opening the JSON-RPC channel. |
-| **`tools/list`** | **Tool Integrity & Capability Attestation (Hook H2)** | Tool schemas and descriptions are cryptographically signed and hashed. Discovered tools must match the merchant's accredited capability profile. |
-| **`tools/call` Dispatch** | **Out-of-Band PEP & AuthZEN Evaluation (Hooks H3 & H4)** | When the agent issues a transactional `tools/call`, the client host PEP intercepts it out-of-band before network dispatch. It queries an AuthZEN PDP with prompt context and mandate digests. |
-| **`tools/call` `_meta`** | **Decision Records & SCITT Receipts** | The client PEP injects the signed Decision Record and SCITT Merkle inclusion receipt into the JSON-RPC `_meta` object (`_meta.decision_record`, `_meta.scitt_receipt`). |
-| **`tools/call` Response** | **Verifiable Action Records & Non-Delivery Protection (Hook H6)** | The merchant's tool response (payment pre-auth ID, order commitment) is wrapped into a Verifiable Action Record, binding capture to carrier delivery attestations. |
-| **Session Lifecycle** | **Continuous Control via SSF Signals** | OpenID Shared Signals (SSF/CAEP) notify the WebMCP host of mandate revocations or compromised keys, dynamically disabling or restricting tools in real time. |
+| **Page Origin & Navigation** | **Discovery & Accreditation Appraisal (Hooks H0 & H1)** | When navigating to a shop origin, the browser agent host verifies the merchant's ARD manifest (`/.well-known/ard`) and legal entity credentials (vLEI / GLEIF) before exposing registered tools to the user. |
+| **`registerTool()` & `toolchange` Event** | **Capability Integrity & Schema Attestation (Hook H2)** | When `registerTool()` is called or a `toolchange` event fires, the agent host computes a cryptographic digest of the tool's schema and description, validating it against the merchant's declared capability profile. |
+| **Agent Decision Boundary** | **Out-of-Band PEP & AuthZEN Evaluation (Hooks H3 & H4)** | Before invoking `executeTool()`, the browser agent host's internal PEP intercepts the call out-of-band. It queries an AuthZEN PDP with the context provenance digest, active purchase mandate, and tool arguments (`amount`, `items`). |
+| **`executeTool(name, input)` Arguments** | **Decision Record & SCITT Receipt Propagation** | The PEP passes the signed **Decision Record** and **SCITT inclusion receipt** as explicit tool input parameters (`decisionRecord`, `scittReceipt`). The page's JavaScript forwards these to the merchant's backend order API. |
+| **Merchant Backend Fulfillment** | **Backend Authorization Verification** | The merchant's backend checkout service verifies the Decision Record and SCITT receipt against trusted anchors before pre-authorizing payment, ensuring client-side page tampering cannot bypass policy. |
+| **`executeTool()` Return Value** | **Verifiable Action Records & Delivery Binding (Hook H6)** | The order reference and payment pre-auth ID returned by `executeTool()` are encapsulated into a signed Verifiable Action Record, binding payment capture to carrier delivery attestations. |
+| **`toolcancel` & Page Lifecycle** | **Continuous Control via SSF Signals** | If an OpenID Shared Signals (SSF/CAEP) event revokes the mandate or flags merchant risk, the agent host cancels active tool execution via `toolcancel` and suppresses further invocations. |
 
 ---
 
-### D.3 WebMCP Architecture and Out-of-Band Enforcement
+### D.3 WebMCP Browser Host Architecture & Out-of-Band PEP
 
-The architecture introduces an **Out-of-Band Policy Enforcement Point (PEP)** embedded directly into the WebMCP agent runtime (e.g. browser extension host or agent harness). The LLM reasoning loop interacts only with the abstract tool interface, while the PEP enforces deterministic security rules:
+In this model, the **Out-of-Band PEP** resides within the browser or agent host runtime (e.g., browser AI subsystem or trusted extension), positioned between the agent's reasoning engine and the WebMCP DOM API:
 
 ```mermaid
 flowchart TD
-  subgraph BROWSER_HOST["WebMCP Agent Host (e.g., Browser Extension / Runtime)"]
+  subgraph BROWSER_TAB["Browser Tab (Page Execution Context: shop.example)"]
     direction TB
-    LLM["Autonomous Agent / LLM"]
-    PEP["Out-of-Band PEP (WebMCP Interceptor)"]
+    PAGE_JS["Merchant Web Page Script"]
+    WMCP_REG["document.modelContext.registerTool()"]
+    PAGE_JS -->|Registers checkout tool| WMCP_REG
+  end
+
+  subgraph AGENT_HOST["Browser Agent Host / Assistive AI Runtime"]
+    direction TB
+    AGENT["Assistive Shopping Agent / LLM"]
+    PEP["Out-of-Band PEP (Host Interceptor)"]
     CTX_ENG["Context Provenance Tracker"]
-    LLM -->|tools/call: checkout_dispatch| PEP
+    AGENT -->|Requests executeTool| PEP
     CTX_ENG -.->|Context Digest| PEP
   end
 
   subgraph CONTROL_PLANE["Decoupled Control Plane"]
     PDP["AuthZEN Policy Decision Point (PDP)"]
-    SCITT["SCITT Transparency Ledger"]
-    POLICY["Machine Policy Rules & Tolerance Bands"]
-    MANDATE["Consumer Purchase Mandate"]
+    SCITT["SCITT Transparency Service"]
+    POLICY["Machine Policy Rules & Mandate"]
     PDP --- POLICY
-    PDP --- MANDATE
   end
 
-  subgraph MERCHANT_HOST["Merchant WebMCP Server (shop.example)"]
-    MCP_SRV["WebMCP Server Gateway"]
-    PAY_MOD["Payment & Order Orchestrator"]
-    MCP_SRV --> PAY_MOD
+  subgraph MERCHANT_BACKEND["Merchant Backend Infrastructure"]
+    API["Merchant Order & Checkout API"]
+    PSP["Payment Processor (Pre-Auth / Capture)"]
+    API --> PSP
   end
 
+  WMCP_REG -.->|toolchange event: expose tool| PEP
   PEP -->|1. Evaluate Access Request| PDP
   PDP -->>|2. Signed Decision Record| PEP
-  PEP -->|3. Register Decision| SCITT
+  PEP -->|3. Notarize Decision| SCITT
   SCITT -->>|4. SCITT Inclusion Receipt| PEP
-  PEP -->|5. Forward tools/call with _meta| MCP_SRV
-  PAY_MOD -->>|6. Order & Pre-Auth Receipt| PEP
-  PEP -->>|7. tools/call response| LLM
+  PEP -->|5. executeTool with Decision Record & Receipt| WMCP_REG
+  WMCP_REG -->|6. POST /api/checkout with Evidence| API
+  API -->>|7. Order ID & Pre-Auth Token| WMCP_REG
+  WMCP_REG -->>|8. executeTool resolves| PEP
+  PEP -->>|9. Encapsulated Action Record| AGENT
 ```
 
 ---
 
-### D.4 WebMCP Transaction Sequence Flow
+### D.4 WebMCP In-Page Checkout Sequence Flow
 
-The following sequence illustrates a WebMCP agent executing a checkout tool under out-of-band governance:
+The following sequence illustrates the interaction between the in-page WebMCP registration, the browser agent host PEP, and the merchant's backend API:
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor User as Consumer
-  participant Agent as WebMCP Agent (LLM)
-  participant PEP as Out-of-Band PEP (Host)
+  participant Page as Merchant Page (shop.example)
+  participant Host as Browser Agent Host (with PEP)
   participant PDP as AuthZEN PDP
   participant SCITT as SCITT Transparency Service
-  participant MS as Merchant WebMCP Server
+  participant Back as Merchant Backend API
   participant PSP as Payment Processor
 
-  User->>Agent: "Order tennis racket under £100"
-  Agent->>PEP: tools/list (Discover tools)
-  PEP->>MS: JSON-RPC tools/list
-  MS-->>PEP: Return tools (add_to_cart, checkout_dispatch)
-  PEP->>PEP: Hook H2: Verify tool digests against merchant profile
-  PEP-->>Agent: Disclosed tools
+  Page->>Page: Page loads in user tab
+  Page->>Host: registerTool({ name: "checkout", parameters: {...}, execute: fn })
+  Host->>Host: Hook H0/H1: Verify shop.example accreditation via ARD & GLEIF
+  Host->>Host: Hook H2: Hash tool schema on toolchange event
 
-  Note over Agent: Agent selects racket (£92) & initiates checkout
-  Agent->>PEP: tools/call: checkout_dispatch(cart_id, max_amount=92)
-  Note over PEP: Out-of-band interception (irreversible boundary)
+  User->>Host: "Buy these shoes if under £120"
+  Note over Host: Agent selects size & prepares checkout input (£115)
+  Host->>Host: Intercept before executeTool() (irreversible boundary)
 
-  PEP->>PDP: Evaluate (Context Digest, Mandate Digest, Amount=92)
-  PDP->>PDP: Check bounds & tolerance rules
-  alt Mandate Exceeded or Breached
-    PDP-->>PEP: Decision: DENY (Reason: mandate_limit_exceeded)
-    PEP-->>Agent: JSON-RPC Error (403, RFC 9457 Problem Details)
-    Note over Agent: Transaction aborted, no payment dispatched
+  Host->>PDP: Evaluate (Context Digest, Mandate Digest, Amount=£115)
+  PDP->>PDP: Verify terms within mandate & tolerance rules
+  alt Mandate Breached
+    PDP-->>Host: Decision: DENY (Reason: mandate_limit_exceeded)
+    Host-->>User: Notification: "Purchase rejected: exceeds £120 mandate"
   else Mandate Permitted
-    PDP-->>PEP: Decision: PERMIT (Signed Decision Record)
-    PEP->>SCITT: Register Decision Record
-    SCITT-->>PEP: Return SCITT Inclusion Receipt
-    PEP->>MS: JSON-RPC tools/call: checkout_dispatch(_meta: {decision_record, scitt_receipt})
-    MS->>MS: Verify Decision Record & SCITT Receipt
-    MS->>PSP: Pre-Authorize Payment (£92)
-    PSP-->>MS: Pre-Auth ID: tx_88291
-    MS-->>PEP: tools/call response (Order ID: ord_441, Pre-Auth: tx_88291)
-    PEP->>PEP: Hook H6: Encapsulate Verifiable Action Record
-    PEP-->>Agent: tools/call successful
-    Agent-->>User: "Ordered tennis racket for £92 (Order #ord_441)"
+    PDP-->>Host: Decision: PERMIT (Signed Decision Record)
+    Host->>SCITT: Register Decision Record
+    SCITT-->>Host: Return SCITT Inclusion Receipt
+    Host->>Page: executeTool("checkout", { items, amount: 115, decisionRecord, scittReceipt })
+    Page->>Back: fetch("/api/checkout", { items, amount, decisionRecord, scittReceipt })
+    Back->>Back: Verify Decision Record signature & SCITT receipt
+    Back->>PSP: Pre-Authorize Payment (£115)
+    PSP-->>Back: Pre-Auth ID: tx_44920
+    Back-->>Page: 200 OK { orderId: "ord_991", preAuthId: "tx_44920" }
+    Page-->>Host: Tool execution resolves successfully
+    Host->>Host: Hook H6: Encapsulate Verifiable Action Record
+    Host-->>User: "Shoes purchased for £115 (Order #ord_991). Delivery pending."
   end
 ```
 
@@ -1163,6 +1173,19 @@ Pinned draft links are used where independently checked; other pointers are live
 | Key | Specification / Document | Organization | Status / Purpose |
 |---|---|---|---|
 | **MAP** | [Agentic Standards Map][MAP] | Community | Research map & taxonomy reference |
+| **ARD-A** | [ARD Architecture -00][ARD-A] | IETF | Autonomous Resource Discovery Architecture |
+| **ARD-D** | [ARD Manifest and Lookup -00][ARD-D] | IETF | Autonomous Resource Discovery Protocol |
+| **AAC** | [Agent Action Capsule -06][AAC] | IETF | Action encapsulation & verifiable records (Annex A.5) |
+| **EL** | [Evidence Layer -01][EL] | IETF | Distributed evidence graph architecture |
+| **SETTLEMENT** | [Two-Party Settlement Records -01][SETTLEMENT] | IETF | Settlement & escrow outcome records |
+| **AMEP** | [Continuity Evaluation -02][AMEP] | IETF | Continuous authority evaluation protocol (Annex A.1 & B) |
+| **CIGAR** | [HOL CIGAR][CIGAR] | Open Source | Context intelligence graph runtime (Annex A.2) |
+| **TRACE** | [AgentTrust TRACE][TRACE] | Open Specification | Signed runtime trust records (Annex A.3) |
+| **EL-LIB** | [Evidence Layer Library][EL-LIB] | Open Source | ActionState evidence implementation (Annex A.4) |
+| **AAC-SITE** | [AAC project][AAC-SITE] | Open Source | Action capsule implementation reference (Annex A.4) |
+| **AP2** | [AP2 Protocol][AP2-1] | Open Specification | Mandate verification & receipt binding [AP2-1]–[AP2-5] |
+| **MCP** | [Model Context Protocol][MCP] | Open Specification | Tool & resource invocation standard |
+| **WEBMCP** | [WebMCP Draft][WEBMCP] | W3C WebML CG | Browser DOM API for in-page model context tools (Annex D) |
 | **ARD-A** | [ARD Architecture -00][ARD-A] | IETF | Autonomous Resource Discovery Architecture |
 | **ARD-D** | [ARD Manifest and Lookup -00][ARD-D] | IETF | Autonomous Resource Discovery Protocol |
 | **AAC** | [Agent Action Capsule -06][AAC] | IETF | Action encapsulation & verifiable records (Annex A.5) |
@@ -1246,7 +1269,7 @@ Pinned draft links are used where independently checked; other pointers are live
 [NIST-800-63-4]: https://csrc.nist.gov/publications/detail/sp/800-63/4/draft
 [NIST-AI-RMF]: https://csrc.nist.gov/pubs/ai/100/1/final
 [MCP]: https://modelcontextprotocol.io/
-[WEBMCP]: https://github.com/modelcontextprotocol
+[WEBMCP]: https://webmachinelearning.github.io/webmcp/
 [RAR]: https://www.rfc-editor.org/rfc/rfc9396.html
 [DPOP]: https://www.rfc-editor.org/rfc/rfc9449.html
 [MAP]: https://frmoretto.github.io/agentic-standards-map/
