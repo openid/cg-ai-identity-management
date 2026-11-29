@@ -24,6 +24,7 @@ To allow clean repository diffing and clear attribution of proposals, Revision 3
 6. **Implementation neutrality:** Keeps the main specification focused on open specifications and drafts (context provenance records, runtime trust records, evidence layers, and generic processor adapters), moving specific commercial and proprietary runtime implementations into [Annex A](#annex-a-example-implementations-and-runtime-profiles).
 7. **Community Group work item separation:** Isolates admission hooks (H0–H6) and continuous authorization event profiles as standalone Community Group work item specifications in [Annex B](#annex-b-community-group-work-items-and-interoperability-specifications).
 8. **SCITT-backed observer independence & Decision Records:** Resolves the operational bottleneck of third-party key management by anchoring witness observations and policy evaluations in **SCITT (RFC 9943)** transparency ledgers. Sets out an opinionated ecosystem rationale on immutable **Decision Records** in [Annex C](#annex-c-decision-records-in-agentic-commerce-ecosystem-rationale-and-opinionated-perspective).
+9. **WebMCP alignment:** Integrates the proposed discovery, out-of-band PEP enforcement, Decision Records, and SCITT transparency receipts with the Model Context Protocol (MCP) for web and browser agents in [Annex D](#annex-d-alignment-with-webmcp-model-context-protocol-for-web-and-browser-agents).
 
 ### 1.1 Architectural Seams, Revision 3 Gaps, and NIST Principles
 
@@ -1027,37 +1028,225 @@ sequenceDiagram
 
 ---
 
+## Annex D: Alignment with WebMCP (Model Context Protocol for Web and Browser Agents)
+
+*(Informative annex: details how the discovery, admission, continuous authorization, and verifiable evidence patterns in this specification govern browser-side agent tools and client-hosted MCP servers within WebMCP environments.)*
+
+### D.1 The WebMCP Context and the Transactional Trust Vacuum
+
+The **Model Context Protocol (MCP)** [MCP] establishes an open standard for connecting AI models to local and remote tools, prompts, and resources. **WebMCP** [WEBMCP] extends this architecture into the web browser ecosystem, enabling web applications, browser extensions, and SaaS portals to expose capabilities to autonomous agents over JSON-RPC (using WebSockets, Server-Sent Events, or browser `window.postMessage` / iframe boundaries).
+
+In an agentic commerce scenario, a WebMCP server on a merchant domain (or client-side browser integration) exposes commerce tools to a shopping agent:
+* `catalog_search(query, category)`
+* `cart_add(item_id, quantity, options)`
+* `checkout_quote(cart_id, shipping_address)`
+* `checkout_dispatch(cart_id, payment_details, max_amount)`
+
+While WebMCP provides clean primitives for tool declaration (`tools/list`) and tool invocation (`tools/call`), it operates within a **transactional trust vacuum**:
+1. **Unchecked Ambient Authority:** Standard WebMCP has no concept of cryptographic purchase mandates. Once an agent is granted access to a WebMCP server, a call to `checkout_dispatch` executes with whatever parameters the LLM generates, leaving the user vulnerable to tool parameter hallucinations or unintended overcharges.
+2. **Indirect Prompt Injection Risks:** Malicious or untrusted merchant websites can inject adversarial instructions into tool descriptions, schema metadata, or resource templates (`resources/read`), hijacking the agent's context and tricking it into calling `checkout_dispatch` on attacker-controlled terms.
+3. **No Verifiable Authorization or Audit Receipts:** Standard WebMCP logs JSON-RPC calls only in ephemeral client/server memory. There is no cryptographic link between the user's intent, the policy evaluation that authorized the purchase, and the financial effect. If a customer disputes a transaction, standard WebMCP cannot prove what was authorized versus what the model emitted.
+
+---
+
+### D.2 Layering Trust Seams onto WebMCP
+
+This specification maps directly onto WebMCP primitives, retrofitting enterprise zero-trust security and NIST SP 800-207 principles onto the protocol without breaking backward compatibility:
+
+| WebMCP Primitive | Trust Seam / Proposal Extension | Operational Mechanism & Invariant |
+|---|---|---|
+| **Server Connection** | **Discovery & Admission Appraisal (Hooks H0 & H1)** | The WebMCP client verifies the merchant's ARD manifest (`/.well-known/ard`) and legal entity accreditation before opening the JSON-RPC channel. |
+| **`tools/list`** | **Tool Integrity & Capability Attestation (Hook H2)** | Tool schemas and descriptions are cryptographically signed and hashed. Discovered tools must match the merchant's accredited capability profile. |
+| **`tools/call` Dispatch** | **Out-of-Band PEP & AuthZEN Evaluation (Hooks H3 & H4)** | When the agent issues a transactional `tools/call`, the client host PEP intercepts it out-of-band before network dispatch. It queries an AuthZEN PDP with prompt context and mandate digests. |
+| **`tools/call` `_meta`** | **Decision Records & SCITT Receipts** | The client PEP injects the signed Decision Record and SCITT Merkle inclusion receipt into the JSON-RPC `_meta` object (`_meta.decision_record`, `_meta.scitt_receipt`). |
+| **`tools/call` Response** | **Verifiable Action Records & Non-Delivery Protection (Hook H6)** | The merchant's tool response (payment pre-auth ID, order commitment) is wrapped into a Verifiable Action Record, binding capture to carrier delivery attestations. |
+| **Session Lifecycle** | **Continuous Control via SSF Signals** | OpenID Shared Signals (SSF/CAEP) notify the WebMCP host of mandate revocations or compromised keys, dynamically disabling or restricting tools in real time. |
+
+---
+
+### D.3 WebMCP Architecture and Out-of-Band Enforcement
+
+The architecture introduces an **Out-of-Band Policy Enforcement Point (PEP)** embedded directly into the WebMCP agent runtime (e.g. browser extension host or agent harness). The LLM reasoning loop interacts only with the abstract tool interface, while the PEP enforces deterministic security rules:
+
+```mermaid
+flowchart TD
+  subgraph BROWSER_HOST["WebMCP Agent Host (e.g., Browser Extension / Runtime)"]
+    direction TB
+    LLM["Autonomous Agent / LLM"]
+    PEP["Out-of-Band PEP (WebMCP Interceptor)"]
+    CTX_ENG["Context Provenance Tracker"]
+    LLM -->|tools/call: checkout_dispatch| PEP
+    CTX_ENG -.->|Context Digest| PEP
+  end
+
+  subgraph CONTROL_PLANE["Decoupled Control Plane"]
+    PDP["AuthZEN Policy Decision Point (PDP)"]
+    SCITT["SCITT Transparency Ledger"]
+    POLICY["Machine Policy Rules & Tolerance Bands"]
+    MANDATE["Consumer Purchase Mandate"]
+    PDP --- POLICY
+    PDP --- MANDATE
+  end
+
+  subgraph MERCHANT_HOST["Merchant WebMCP Server (shop.example)"]
+    MCP_SRV["WebMCP Server Gateway"]
+    PAY_MOD["Payment & Order Orchestrator"]
+    MCP_SRV --> PAY_MOD
+  end
+
+  PEP -->|1. Evaluate Access Request| PDP
+  PDP -->>|2. Signed Decision Record| PEP
+  PEP -->|3. Register Decision| SCITT
+  SCITT -->>|4. SCITT Inclusion Receipt| PEP
+  PEP -->|5. Forward tools/call with _meta| MCP_SRV
+  PAY_MOD -->>|6. Order & Pre-Auth Receipt| PEP
+  PEP -->>|7. tools/call response| LLM
+```
+
+---
+
+### D.4 WebMCP Transaction Sequence Flow
+
+The following sequence illustrates a WebMCP agent executing a checkout tool under out-of-band governance:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User as Consumer
+  participant Agent as WebMCP Agent (LLM)
+  participant PEP as Out-of-Band PEP (Host)
+  participant PDP as AuthZEN PDP
+  participant SCITT as SCITT Transparency Service
+  participant MS as Merchant WebMCP Server
+  participant PSP as Payment Processor
+
+  User->>Agent: "Order tennis racket under £100"
+  Agent->>PEP: tools/list (Discover tools)
+  PEP->>MS: JSON-RPC tools/list
+  MS-->>PEP: Return tools (add_to_cart, checkout_dispatch)
+  PEP->>PEP: Hook H2: Verify tool digests against merchant profile
+  PEP-->>Agent: Disclosed tools
+
+  Note over Agent: Agent selects racket (£92) & initiates checkout
+  Agent->>PEP: tools/call: checkout_dispatch(cart_id, max_amount=92)
+  Note over PEP: Out-of-band interception (irreversible boundary)
+
+  PEP->>PDP: Evaluate (Context Digest, Mandate Digest, Amount=92)
+  PDP->>PDP: Check bounds & tolerance rules
+  alt Mandate Exceeded or Breached
+    PDP-->>PEP: Decision: DENY (Reason: mandate_limit_exceeded)
+    PEP-->>Agent: JSON-RPC Error (403, RFC 9457 Problem Details)
+    Note over Agent: Transaction aborted, no payment dispatched
+  else Mandate Permitted
+    PDP-->>PEP: Decision: PERMIT (Signed Decision Record)
+    PEP->>SCITT: Register Decision Record
+    SCITT-->>PEP: Return SCITT Inclusion Receipt
+    PEP->>MS: JSON-RPC tools/call: checkout_dispatch(_meta: {decision_record, scitt_receipt})
+    MS->>MS: Verify Decision Record & SCITT Receipt
+    MS->>PSP: Pre-Authorize Payment (£92)
+    PSP-->>MS: Pre-Auth ID: tx_88291
+    MS-->>PEP: tools/call response (Order ID: ord_441, Pre-Auth: tx_88291)
+    PEP->>PEP: Hook H6: Encapsulate Verifiable Action Record
+    PEP-->>Agent: tools/call successful
+    Agent-->>User: "Ordered tennis racket for £92 (Order #ord_441)"
+  end
+```
+
+---
+
 ## 13. References
 
 Pinned draft links are used where independently checked; other pointers are live references or inherited from Revision 3. Internet-Drafts and draft profiles are work in progress. Access date: 28 November 2026.
 
-| Key | Source | Status / purpose |
-|---|---|---|
-| MAP | [Agentic Standards Map][MAP] | Research map; presentation inspiration |
-| ARD-A | [ARD Architecture -00][ARD-A] | Internet-Draft |
-| ARD-D | [ARD Manifest and Lookup -00][ARD-D] | Internet-Draft |
-| AAC | [Agent Action Capsule -06][AAC] | Internet-Draft |
-| EL | [Evidence Layer -01][EL] | Internet-Draft |
-| SETTLEMENT | [Two-Party Settlement Records -01][SETTLEMENT] | Internet-Draft |
-| AMEP | [Continuity Evaluation -02][AMEP] | Internet-Draft derived from AMEP |
-| CIGAR | [HOL CIGAR][CIGAR] | Open-source implementation (Annex A) |
-| TRACE | [AgentTrust TRACE][TRACE] | Open specification (Annex A) |
-| EL-LIB | [Evidence Layer Library][EL-LIB] | Implementation and proposal status (Annex A) |
-| AAC-SITE | [AAC project][AAC-SITE] | Implementation documentation (Annex A) |
-| AP2 | [AP2 verification][AP2-1], [autonomous mode][AP2-2], [checkout receipt][AP2-3], [payment mandate][AP2-4], [payment receipt][AP2-5] | Protocol documentation |
-| AUTHZEN | [AuthZEN][AUTHZEN], [approval profile][APPROVAL] | API and draft profile |
-| SSF | [SSF] [SSF], [CAEP] [CAEP], [RISC] [RISC], [SET RFC 8417][SET] | Security event exchange |
-| Identity | [Web Bot Auth][WBA], [HTTP signatures][HTTP], [UCP] [UCP], [W3C VC][VC], [OpenID4VCI][VCI], [OpenID4VP][VP], [OIDC][OIDC], [merchant assertions][MIA], [DNSID] [DNSID] | Mixed specifications and drafts |
-| Agent Authentication & Delegation | [AAuth -11][AAUTH] (Agent Authentication by Dick Hardt), [OAuth RAR][RAR], [DPoP][DPOP], [CIBA][CIBA], [Verifiable Intent][VI] | Candidate agent authentication and authorization building blocks |
-| Payment network integration | [Mastercard Agent Pay][MC], [Acceptance Framework][MC-FRAMEWORK], [Agent Pay for Machines][MC-MACHINES] | Optional provider-specific products and integration guidance; not open standards (Annex A) |
-| Assurance | [RATS] [RATS], [SCITT] [SCITT], [OpenTelemetry][OTEL] | Attestation, transparency, observability |
-| Related | [Evidence Request][ER], [Evidence Bundle][EB], [AAC OTel profile][AAC-OTEL], [OpenID Federation][FED], [Web Bot Auth refusal outcomes][REFUSAL] | Related pointers; verify current revisions before implementation |
+### 13.1 Normative and Informative Standards
+
+| Key | Specification / Document | Organization | Status / Purpose |
+|---|---|---|---|
+| **MAP** | [Agentic Standards Map][MAP] | Community | Research map & taxonomy reference |
+| **ARD-A** | [ARD Architecture -00][ARD-A] | IETF | Autonomous Resource Discovery Architecture |
+| **ARD-D** | [ARD Manifest and Lookup -00][ARD-D] | IETF | Autonomous Resource Discovery Protocol |
+| **AAC** | [Agent Action Capsule -06][AAC] | IETF | Action encapsulation & verifiable records (Annex A.5) |
+| **EL** | [Evidence Layer -01][EL] | IETF | Distributed evidence graph architecture |
+| **SETTLEMENT** | [Two-Party Settlement Records -01][SETTLEMENT] | IETF | Settlement & escrow outcome records |
+| **AMEP** | [Continuity Evaluation -02][AMEP] | IETF | Continuous authority evaluation protocol (Annex A.1 & B) |
+| **CIGAR** | [HOL CIGAR][CIGAR] | Open Source | Context intelligence graph runtime (Annex A.2) |
+| **TRACE** | [AgentTrust TRACE][TRACE] | Open Specification | Signed runtime trust records (Annex A.3) |
+| **EL-LIB** | [Evidence Layer Library][EL-LIB] | Open Source | ActionState evidence implementation (Annex A.4) |
+| **AAC-SITE** | [AAC project][AAC-SITE] | Open Source | Action capsule implementation reference (Annex A.4) |
+| **AP2** | [AP2 Protocol][AP2-1] | Open Specification | Mandate verification & receipt binding [AP2-1]–[AP2-5] |
+| **MCP** | [Model Context Protocol][MCP] | Open Specification | Tool & resource invocation standard (Annex D) |
+| **WEBMCP** | [WebMCP Integration][WEBMCP] | Community / Open Source | Browser-native agent tool integration (Annex D) |
+
+### 13.2 NIST Standards and Security Guidelines
+
+| Key | Standard / Publication | Title | Role in Architecture |
+|---|---|---|---|
+| **[NIST-800-207]** | [NIST SP 800-207][NIST-800-207] | Zero Trust Architecture | Continuous verification; decoupled PDP/PEP control plane; out-of-band enforcement |
+| **[NIST-800-207A]** | [NIST SP 800-207A][NIST-800-207A] | A Zero Trust Architecture Model for Access Control in Cloud-Native Applications | Decoupled policy enforcement across distributed microservices and agent harnesses |
+| **[NIST-800-218]** | [NIST SP 800-218][NIST-800-218] | Secure Software Development Framework (SSDF v1.1) | Action provability; verifiable context provenance; software supply chain integrity |
+| **[NIST-800-63-4]** | [NIST SP 800-63-4][NIST-800-63-4] | Digital Identity Guidelines | Authenticator binding; risk-adaptive persistent checks vs step-up authentication |
+| **[NIST-AI-RMF]** | [NIST AI 100-1][NIST-AI-RMF] | Artificial Intelligence Risk Management Framework (AI RMF 1.0) | AI accountability; prompt drift mitigation; tamper-evident decision auditing |
+
+### 13.3 OpenID Foundation Specifications
+
+| Key | Specification | Working Group | Status / Role in Architecture |
+|---|---|---|---|
+| **[AUTHZEN]** | [AuthZEN 1.0][AUTHZEN] | OpenID AuthZEN WG | Standardized Policy Decision Point (PDP) evaluation API |
+| **[APPROVAL]** | [AuthZEN Access Request Approval Profile 1.0][APPROVAL] | OpenID AuthZEN WG | Asynchronous approval, scope matching, and mandate authorization |
+| **[VP]** | [OpenID for Verifiable Presentations 1.0 (OpenID4VP)][VP] | OpenID Digital Credentials Protocols WG | Client credential presentation & mandate transmission |
+| **[VCI]** | [OpenID for Verifiable Credential Issuance 1.0 (OpenID4VCI)][VCI] | OpenID Digital Credentials Protocols WG | Dynamic issuance of consumer agent delegations |
+| **[FED]** | [OpenID Federation 1.0][FED] | OpenID AB/Connect WG | Multilateral trust anchor resolution and accreditation discovery |
+| **[SSF]** | [OpenID Shared Signals Framework 1.0 (SSF)][SSF] | OpenID Shared Signals WG | Security Event Token (SET) transmission across administrative domains |
+| **[CAEP]** | [OpenID Continuous Access Evaluation Profile 1.0 (CAEP)][CAEP] | OpenID Shared Signals WG | Real-time session revocation, risk signaling, and credential invalidation |
+| **[RISC]** | [OpenID Risk Incident Sharing and Coordination 1.0 (RISC)][RISC] | OpenID Shared Signals WG | Cross-domain account compromise and security incident distribution |
+| **[CIBA]** | [OpenID Connect Client Initiated Backchannel Authentication (CIBA)][CIBA] | OpenID AB/Connect WG | Out-of-band user step-up authentication and approval prompts |
+| **[OIDC]** | [OpenID Connect Core 1.0][OIDC] | OpenID AB/Connect WG | Identity claims and token profiles |
+
+### 13.4 Internet Engineering Task Force (IETF) and W3C Specifications
+
+| Key | Specification | Organization | Purpose |
+|---|---|---|---|
+| **[SCITT]** | [RFC 9943: SCITT Architecture][SCITT] | IETF SCITT WG | Append-only transparency ledger & Merkle inclusion receipts |
+| **[RATS]** | [RFC 9334: RATS Architecture][RATS] | IETF RATS WG | Remote attestation evidence & execution environment claims |
+| **[SET]** | [RFC 8417: Security Event Token][SET] | IETF | Standard JWT profile for security events |
+| **[HTTP]** | [RFC 9421: HTTP Message Signatures][HTTP] | IETF | Cryptographic signature binding for agent HTTP requests |
+| **[DPOP]** | [RFC 9449: OAuth 2.0 DPoP][DPOP] | IETF OAuth WG | Demonstrating Proof-of-Possession at the application layer |
+| **[RAR]** | [RFC 9396: OAuth 2.0 Rich Authorization Requests][RAR] | IETF OAuth WG | Fine-grained transaction terms and mandate parameter authorization |
+| **[VC]** | [W3C Verifiable Credentials Data Model 2.0][VC] | W3C | Cryptographic credential representations for mandates and identity |
+| **[WBA]** | [Web Bot Auth HTTPSig Protocol][WBA] | IETF Web Bot Auth WG | Transport-level bot operator signing and directory discovery |
+| **[REFUSAL]** | [Web Bot Auth Verification Outcomes][REFUSAL] | IETF Web Bot Auth WG | Standardized RFC 9457 error details for request refusals |
+| **[AAUTH]** | [Agent Authentication (AAuth -11)][AAUTH] | IETF (Dick Hardt) | Autonomous agent authentication, resource tokens, and supervision |
+| **[MIA]** | [Merchant Identity Assertions][MIA] | IETF | DNS-anchored merchant identity claims |
+| **[DNSID]** | [DNS-bound Agent Identity (DNSID)][DNSID] | IETF | Binding agent identities to accountable domain names |
+| **[VI]** | [Verifiable Intent][VI] | Community | Delegated intent and transaction specification |
+| **[MC]** | [Mastercard Agent Pay][MC] | Mastercard | Commercial agent acceptance framework (Annex A.4) [MC-FRAMEWORK], [MC-MACHINES] |
+| **[OTEL]** | [OpenTelemetry][OTEL] | CNCF | Observability trace correlation |
+| **[AAC-OTEL]** | [SCITT AAC OpenTelemetry Profile][AAC-OTEL] | IETF | Distributed agent trace correlation in action records |
+| **[ER]** | [Agent Evidence Request][ER] | IETF | Standardized queries for historical evidence |
+| **[EB]** | [Agent Disclosure Bundle][EB] | IETF | Selective disclosure packaging for evidence packages |
+
+---
+
+### Reference Links
 
 [VC]: https://www.w3.org/TR/vc-data-model-2.0/
-[VCI]: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-final.html
-[VP]: https://openid.net/specs/openid-4-verifiable-presentations-1_0-final.html
+[VCI]: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
+[VP]: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 [OIDC]: https://openid.net/specs/openid-connect-core-1_0.html
 [CIBA]: https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html
+[FED]: https://openid.net/specs/openid-federation-1_0.html
+[SSF]: https://openid.net/specs/openid-sharedsignals-framework-1_0.html
+[CAEP]: https://openid.net/specs/openid-caep-1_0.html
+[RISC]: https://openid.net/specs/openid-risc-profile-1_0.html
+[AUTHZEN]: https://openid.github.io/authzen/
+[APPROVAL]: https://openid.github.io/authzen/authzen-access-request-approval-profile-1_0.html
+[NIST-800-207]: https://csrc.nist.gov/publications/detail/sp/800-207/final
+[NIST-800-207A]: https://csrc.nist.gov/publications/detail/sp/800-207a/final
+[NIST-800-218]: https://csrc.nist.gov/publications/detail/sp/800-218/final
+[NIST-800-63-4]: https://csrc.nist.gov/publications/detail/sp/800-63/4/draft
+[NIST-AI-RMF]: https://csrc.nist.gov/pubs/ai/100/1/final
+[MCP]: https://modelcontextprotocol.io/
+[WEBMCP]: https://github.com/modelcontextprotocol
 [RAR]: https://www.rfc-editor.org/rfc/rfc9396.html
 [DPOP]: https://www.rfc-editor.org/rfc/rfc9449.html
 [MAP]: https://frmoretto.github.io/agentic-standards-map/
@@ -1076,11 +1265,6 @@ Pinned draft links are used where independently checked; other pointers are live
 [AP2-3]: https://ap2-protocol.org/ap2/checkout_mandate/#checkout-receipt
 [AP2-4]: https://ap2-protocol.org/ap2/payment_mandate/#mandate-schema
 [AP2-5]: https://ap2-protocol.org/ap2/payment_mandate/#payment-receipt
-[AUTHZEN]: https://github.com/openid/authzen
-[APPROVAL]: https://openid.github.io/authzen/authzen-access-request-approval-profile-1_0.html
-[SSF]: https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html
-[CAEP]: https://openid.net/specs/openid-caep-1_0-final.html
-[RISC]: https://openid.net/specs/openid-risc-profile-1_0-final.html
 [SET]: https://www.rfc-editor.org/rfc/rfc8417.html
 [HTTP]: https://www.rfc-editor.org/rfc/rfc9421.html
 [WBA]: https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/
@@ -1098,7 +1282,6 @@ Pinned draft links are used where independently checked; other pointers are live
 [ER]: https://datatracker.ietf.org/doc/draft-mih-agent-evidence-request/
 [EB]: https://datatracker.ietf.org/doc/draft-mih-zhang-agent-disclosure-bundle/
 [AAC-OTEL]: https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/
-[FED]: https://openid.net/specs/openid-federation-1_1-final.html
 [REFUSAL]: https://datatracker.ietf.org/doc/draft-suresh-webbotauth-verification-outcome/
 
 ---
