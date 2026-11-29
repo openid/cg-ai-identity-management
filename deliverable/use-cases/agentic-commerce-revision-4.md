@@ -23,6 +23,7 @@ To allow clean repository diffing and clear attribution of proposals, Revision 3
 5. **Agreed verbatim acceptance cases:** Retains Cases 1 to 7 in their exact, agreed wording from Revision 3, while analyzing their limitations and introducing modular enhancements (Cases 8 to 30).
 6. **Implementation neutrality:** Keeps the main specification focused on open specifications and drafts (context provenance records, runtime trust records, evidence layers, and generic processor adapters), moving specific commercial and proprietary runtime implementations into [Annex A](#annex-a-example-implementations-and-runtime-profiles).
 7. **Community Group work item separation:** Isolates admission hooks (H0–H6) and continuous authorization event profiles as standalone Community Group work item specifications in [Annex B](#annex-b-community-group-work-items-and-interoperability-specifications).
+8. **SCITT-backed observer independence & Decision Records:** Resolves the operational bottleneck of third-party key management by anchoring witness observations and policy evaluations in **SCITT (RFC 9943)** transparency ledgers. Sets out an opinionated ecosystem rationale on immutable **Decision Records** in [Annex C](#annex-c-decision-records-in-agentic-commerce-ecosystem-rationale-and-opinionated-perspective).
 
 ### 1.1 Architectural Seams, Revision 3 Gaps, and NIST Principles
 
@@ -369,7 +370,18 @@ flowchart TD
 ### 6.2 Authority Continuity Evaluation
 Authority continuity evaluation protocols evaluate whether delegated authority was maintained across invocation and effect evidence (candidate specifications and profiles are detailed in Annex A and B). Use operation correlation, signed call statements, role-specific evidence, and portable verdicts. An adapter verifies each native format before mapping claims into the evaluation engine.
 
-Crucially, **observer independence** is evaluated by the *operator that controls the cryptographic signing key*, not by host, virtual machine, or network boundary. If an observer is operated by the merchant or the buyer, its signature represents unilateral evidence regardless of whether it executes within an isolated container or behind an independent interface. An independent observer is one whose signing key is controlled by an autonomous operator outside both the buyer and merchant organisations—such as a payment processor, an interbank card network, a shipping carrier, an independent notary, or a public transparency service. In the mapping table below, an "independent effect observation" requires an attestation signed under such an externally controlled key.
+Crucially, **observer independence** is evaluated by the *operator that controls the cryptographic signing key*, not by host, virtual machine, or network boundary. If an observer is operated by the merchant or the buyer, its signature represents unilateral evidence regardless of whether it executes within an isolated container or behind an independent interface.
+
+However, requiring every participating third party across the commerce ecosystem (such as merchant checkouts, payment aggregators, shipping carriers, or dispute handlers) to issue, distribute, and maintain bespoke bilateral public-key infrastructure for independent witness attestations introduces severe implementation complexity and operational friction.
+
+To resolve this complexity without sacrificing zero-trust independence, the architecture utilizes **SCITT (Supply Chain Integrity, Transparency, and Trust - RFC 9943)** as the decentralized, independent notary plane. Rather than negotiating bilateral signing keys with every external observer, participating actors submit signed action records and effect statements to an independent SCITT transparency service. The transparency service counter-signs the claim, registers it into an immutable append-only transparency ledger, and returns a cryptographic **SCITT receipt** (containing a Merkle inclusion proof and transparency service signature).
+
+The SCITT receipt provides third-party observer independence out-of-the-box:
+1. **Universal Non-Repudiation:** Cryptographically proves that an action or observation existed at a specific time and has not been backdated, modified, or suppressed.
+2. **Simplified Trust Anchoring:** Shifts trust verification from hundreds of bespoke participant keys to a small set of well-governed transparency ledger trust anchors.
+3. **Adjudication Feasibility:** Allows any Adjudicator, bank, or merchant to verify observed financial and fulfillment facts offline using standard transparency receipts, without needing prior federation or custom key discovery protocols.
+
+In the mapping table below, an "independent effect observation" is established either via an attestation signed under an externally controlled third-party key or via an immutable SCITT transparency receipt.
 
 Evaluation results yield three discrete verdicts: *preserved*, *violated*, or *unresolved*. Insufficient evidence is never treated as success. Financial and fulfillment outcomes remain separately sourced and independently attested.
 
@@ -865,6 +877,153 @@ In addition to standard SSF / CAEP subject identifiers, continuous authorization
 | `.../payment-outcome-resolved` | Payment processor | Processor confirms charge succeeded or failed | Reevaluate recovery hold |
 | `.../fulfillment-unverified` | Carrier / logistics | Expected shipment failed or timed out | Hold payment capture or initiate void |
 | `.../fulfillment-confirmed` | Carrier / logistics | Signed carrier pickup or delivery recorded | Authorize financial capture |
+
+---
+
+## Annex C: Decision records in agentic commerce: ecosystem rationale and opinionated perspective
+
+*(Informative annex: provides an opinionated perspective and architectural rationale on why immutable Decision Records—not ephemeral network authorization checks—are essential for agentic commerce across all ecosystem stakeholders.)*
+
+### C.1 The Ephemeral Authorization Trap in Agentic Systems
+
+In traditional human-driven web architectures, authorization is treated as a transient, ephemeral network event. A user authenticates, an identity provider issues an access token or session cookie, and a resource server admits or rejects incoming requests at the transport boundary. Once an API call completes, the ephemeral authorization context evaporates: application databases persist only the business record (such as an order line or balance change), while the underlying policy evaluation that permitted that specific transition vanishes.
+
+In **agentic commerce**, this ephemeral authorization model creates severe systemic risk:
+1. **Asynchronous Execution Without Continuous Human Supervision:** Autonomous shopping agents reason, plan, decompose tasks, and invoke remote capabilities over minutes, hours, or days without a human actively monitoring each tool invocation.
+2. **Non-Deterministic Reasoning and Prompt Drift:** Large Language Models (LLMs) and autonomous planners can hallucinate parameters, drift from initial instructions, or fall prey to indirect prompt injection from malicious merchant listings. A transport token or API key proves only that *an agent held a credential*, but proves nothing about *why* the agent decided to execute a transaction, *which prompt context* triggered it, or *which policy rules* permitted the financial commitment.
+3. **The Multi-Party Post-Hoc Blame Dilemma:** When an erroneous, malicious, or disputed transaction occurs (such as an overcharge, an unauthorized item substitution, or a failure to deliver), ephemeral checks leave behind only a disputed charge and a generic access log. The merchant blames the buyer's "rogue bot"; the consumer claims their agent was hacked or misunderstood instructions; the payment rail faces conflicting claims; and the issuing bank has zero cryptographic proof to adjudicate liability objectively.
+
+> [!IMPORTANT]
+> **The Opinionated Stance:**
+> In agentic systems, authorization MUST NOT be treated as a transient transport gate. Every policy evaluation that crosses an administrative, financial, or data boundary MUST produce a cryptographically signed, immutable **Decision Record**. An agentic transaction is not valid because an API endpoint accepted a token; it is valid because an unbroken, verifiable chain of decision records and transparency receipts proves it adhered to authorized policy from inception to settlement.
+
+---
+
+### C.2 Anatomy of a Cryptographically Bound Decision Record
+
+Aligning with the **AuthZEN Access Request Approval Profile** and **NIST SP 800-207 Policy Decision Points**, a cryptographically bound Decision Record binds four decoupled dimensions into a single tamper-evident statement:
+
+```mermaid
+flowchart TD
+  subgraph DR["Cryptographically Bound Decision Record"]
+    direction TB
+    ID["Metadata: decision_id, timestamp, subject_id"]
+    CTX["Context Binding: Hash of governed context provenance (prompt, tools)"]
+    MAN["Mandate Binding: Hash of active purchase mandate & allowed bounds"]
+    POL["Policy Binding: Hash & version of evaluated machine policy rules"]
+    RES["Verdict & Trace: PERMIT / DENY / STEP-UP with standardized reason codes"]
+    SIG["Cryptographic Signature: Signed by Authorization PDP"]
+    ID --- CTX
+    CTX --- MAN
+    MAN --- POL
+    POL --- RES
+    RES --- SIG
+  end
+  DR -->|Register| SCITT["SCITT Transparency Service"]
+  SCITT -->|Append-Only Ledger| RECEIPT["SCITT Inclusion Receipt"]
+  RECEIPT -->|Immutable Proof| ADJ["Ecosystem Adjudicator / Arbiter"]
+```
+
+1. **Deterministic Identity & Subject:** Explicitly identifies the executing agent instance, the authorizing human principal, and the target merchant or service.
+2. **Context Provenance Binding:** Embeds the cryptographic hash (`sha-256`) of the governed context provenance graph, tool descriptors, and runtime trust state under which the request was generated. This guarantees that post-hoc audits can verify that the agent acted on authentic user instructions rather than an injected prompt.
+3. **Mandate & Budget Commitment:** References the exact cryptographic hash of the active purchase mandate, including authorized spending limits, category constraints, and authorized tolerance rules.
+4. **Policy Versioning:** Records the precise version, rule identifiers, and engine metadata of the access control policy evaluated by the Policy Decision Point (PDP).
+5. **Verdict & Evaluation Trace:** Specifies the explicit outcome (`PERMIT`, `DENY`, `STEP_UP_REQUIRED`, or `SCOPED_HOLD`) paired with standardized RFC 9457 machine-readable refusal or approval codes (e.g., `mandate_tolerance_exceeded`, `merchant_unaccredited`, `step_up_timeout`), replacing blind HTTP 401/403 errors.
+6. **Immutable SCITT Receipt:** The Decision Record is notarized via an independent SCITT transparency service (RFC 9943), embedding a Merkle inclusion proof that establishes chronological non-repudiation across trust domains.
+
+---
+
+### C.3 Ecosystem Rationale Across Stakeholders
+
+Emitting and anchoring Decision Records across the commerce pipeline provides distinct, high-value guarantees to each stakeholder in the ecosystem:
+
+```mermaid
+mindmap
+  root((Ecosystem Rationale))
+    Consumer / Buyer
+      Protection from bot hallucination
+      Freedom from 'Step-Up Hell'
+      Cryptographic dispute proof
+    Merchant / Seller
+      Unforgeable chargeback shield
+      Clear liability boundary
+      Decoupled agent compliance
+    Payment Rails / Banks
+      Deterministic dispute adjudication
+      Automated reconciliation
+      Elimination of manual arbitration
+    Regulators / Auditors
+      Explainable AI accountability
+      Zero-knowledge privacy preservation
+      NIST SP 800-207 / EU AI Act compliance
+```
+
+#### 1. The Consumer and Authorized Principal
+* **Protection Against Bot Hallucinations and Prompt Drift:** The consumer's financial exposure is strictly fenced by the mandate hash embedded in the Decision Record. Even if an agent hallucinates a premium tier or additional accessories, the PDP issues a `DENY` or `STEP_UP_REQUIRED` decision record before any dispatch request reaches the payment gateway.
+* **Freedom from "Step-Up Hell":** By encoding tolerance rules into machine-evaluable policies, the consumer enjoys seamless autonomous shopping. Background checks execute persistently and silently against the mandate, generating silent `PERMIT` decision records. The consumer is only prompted when an actual policy breach occurs, eliminating user fatigue.
+* **Cryptographic Non-Repudiation in Disputes:** If a merchant charges an incorrect amount or misrepresents an item, the consumer can present the signed Decision Record proving exactly what was authorized, shifting liability away from the consumer.
+
+#### 2. The Merchant and Checkout Seller Agent
+* **Unforgeable Shield Against Friendly Fraud:** Merchants face mounting risks of "friendly fraud" where consumers claim an autonomous purchase was accidental or unauthorized by their bot. A signed Decision Record registered on SCITT proves that an authorized PDP verified the consumer's mandate and context before the checkout request was processed.
+* **Liability Isolation Before Order Fulfillment:** Before releasing physical goods or non-reversible digital assets, the merchant's PEP inspects the signed Decision Record and SCITT receipt. If the record is valid and counter-signed, the merchant has guaranteed legal proof of authorization, isolating the merchant from internal client-side agent failures.
+* **Zero Burden of Customer Agent Governance:** Merchants do not need to understand or inspect the internal neural network weights, prompt templates, or orchestration logic of thousands of third-party consumer bots. They only verify standardized, signed Decision Records against trusted policy profiles.
+
+#### 3. Payment Rails, Card Networks, and Acquirers/Issuers
+* **Deterministic, Automated Dispute Adjudication:** Today, card chargebacks and disputes cost the global financial industry billions annually in manual investigation and arbitration. In this architecture, an automated **Adjudicator** takes three cryptographically bound inputs:
+  1. The **Decision Record** (proving authorization and allowed payee/role);
+  2. The **Payment Pre-Authorization Record** (proving financial initiation);
+  3. The **Fulfillment Attestation** (proving carrier delivery or capture).
+  Disputes are resolved in milliseconds: if the charge matches the Decision Record and carrier delivery is attested, the merchant wins; if the charge deviates from the mandate or delivery attestation is missing, the consumer is refunded automatically.
+* **Audit-Proof Reconciliation:** Acquirers and issuers eliminate multi-attempt reconciliation uncertainty (Case 4 and Case 6). Every attempt has a distinct attempt ID tied to the parent purchase ID and its corresponding Decision Record.
+
+#### 4. Regulators, Compliance Officers, and Adjudicators
+* **Explainability and AI Governance Compliance:** Emerging regulatory frameworks (including the **EU AI Act** Article 12 on record-keeping for high-risk AI, and **NIST SP 800-218** on software and action integrity) require organizations to demonstrate accountability for automated decisions. Decision Records provide verifiable proof of every autonomous action.
+* **Privacy-Preserving Audits via Zero-Knowledge Digests:** Full conversational prompts and private consumer instructions are never exposed on public transparency ledgers. The Decision Record carries only cryptographic hashes (`sha-256`) of the context graph and terms. During an audit or legal subpoena, the consumer can selectively disclose the pre-image matching the hash, preserving end-user privacy while maintaining rigorous auditability.
+
+---
+
+### C.4 Decision Record Life Cycle and SCITT Notarization Pipeline
+
+The following sequence illustrates how a Decision Record is generated, notarized, and later verified during dispute adjudication:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor C as Consumer
+  participant A as Shopping Agent
+  participant PDP as Authorization PDP (AuthZEN)
+  participant PEP as Out-of-Band PEP
+  participant SCITT as SCITT Transparency Service
+  participant M as Merchant Checkout
+  participant PAY as Payment Processor
+  participant ADJ as Dispute Adjudicator
+
+  C->>A: "Buy running shoes up to £120"
+  Note over A: Builds prompt context and selects shoes (£115)
+  A->>PDP: Access Request (Context Digest, Mandate Digest, Terms)
+  PDP->>PDP: Evaluate against active policy rules
+  PDP-->>PEP: Signed Decision Record (Verdict: PERMIT, Reason: OK)
+  PEP->>SCITT: Submit Decision Record for Registration
+  SCITT-->>PEP: Return SCITT Inclusion Receipt
+  PEP->>M: Forward Dispatch Call with Decision Record and SCITT Receipt
+  M->>M: Verify Decision Record and SCITT Receipt
+  M->>PAY: Initiate Pre-Authorization
+  PAY-->>M: Payment Pre-Authorized
+  M-->>A: Dispatch Confirmed
+
+  Note over A,ADJ: 14 Days Later: Consumer Disputes Non-Delivery
+  C->>ADJ: Dispute: "Charged £115 but shoes never arrived"
+  ADJ->>SCITT: Fetch Notarized Decision Record and Receipts
+  ADJ->>M: Request Carrier Delivery Attestation
+  alt Merchant has verified carrier delivery attestation
+    M-->>ADJ: Signed Carrier Delivery Attestation
+    ADJ-->>C: Dispute Rejected (Delivery Proven)
+  else Delivery attestation missing or expired
+    M-->>ADJ: No delivery evidence available
+    ADJ->>PAY: Issue Automated Void or Refund
+    ADJ-->>C: Dispute Upheld (Refund Issued)
+  end
+```
 
 ---
 
