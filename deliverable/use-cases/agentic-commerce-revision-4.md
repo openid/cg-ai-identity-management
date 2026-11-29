@@ -1,22 +1,40 @@
 # An agent buying from a merchant it has never used
 
-**Revision 4 — proposed discussion text | 27 November 2026**
+**Revision 4 — proposed discussion text | 28 November 2026**
 
 Discovery, admission, continuous authorization and verifiable evidence across trust domains.
 
-**Baseline:** Revision 3, 26 November 2026. Contributors acknowledged in that revision: Tejaswi Suresh (consumer side), Francesco Marinoni Moretto (merchant side), Andrii Akhtanin (late approval, recovery and acceptance cases), and Staford Titus S. (the view afterwards). This extension is not a statement of their endorsement.
+**Baseline:** Revision 3, 26 November 2026, preserved as the repository baseline at [agentic-commerce.md](agentic-commerce.md). Contributors acknowledged in that revision: Tejaswi Suresh (consumer side), Francesco Marinoni Moretto (merchant side), Andrii Akhtanin (late approval, recovery and acceptance cases), and Staford Titus S. (the view afterwards). This revision builds on their work to address identified architectural seams and gaps without implying their endorsement of the proposed extensions.
 
-**Reading guide:** The maps use short labels and separate concerns, inspired by Francesco Marinoni Moretto's [Agentic Standards Map][MAP]. They are original diagrams, not reproductions of his work. The proposed integrations are separate from the observations and implementation-neutral acceptance criteria. No new mandatory protocol stack is implied.
+**Reading guide:** The maps use short labels and separate concerns, inspired by Francesco Marinoni Moretto's [Agentic Standards Map][MAP]. They are original diagrams, not reproductions of his work. The proposed integrations are separate from the observations and implementation-neutral acceptance criteria. No new mandatory protocol stack is implied. Concrete runtime and product implementations (such as HOL CIGAR, AgentTrust TRACE, Mesh-LLM, and Mastercard Agent Pay) are cataloged in [Annex A](#annex-a-example-implementations-and-runtime-profiles), while detailed Community Group work item profiles (Admission Hooks H0–H6 and SSF continuous authorization profiles) are specified in [Annex B](#annex-b-community-group-work-items-and-interoperability-specifications).
+
+---
 
 ## 1. Scope and change from Revision 3
 
-Revision 3 identifies gaps in identity binding, delegated authority, cross-domain federation, interoperability and lifecycle management. It already includes AMEP as a candidate for retrospective mandate evaluation and retry correlation. Revision 4 retains these foundations and adds three seams:
+Revision 3 identified foundational gaps in identity binding, delegated authority, cross-domain federation, interoperability, and lifecycle management. It established AMEP as a candidate for retrospective mandate evaluation and retry correlation.
 
-| Seam | Existing building blocks | Proposed extension |
-|---|---|---|
-| Discovery | ARD, UCP, Web Bot Auth, W3C VC, OpenID4VC, AAuth, merchant assertions | Discover trust anchors and evidence references; bind resource, operator, principal, merchant and payee |
-| Admission | Trust manifests, RATS, AuthZEN, AAuth, AP2 | Explicit admission hooks with verifiable decisions and current authorization checks |
-| Evidence | AAC, Evidence Layer, AMEP, TRACE, CIGAR, payment records | Correlate native evidence; evaluate continuity; distribute scoped findings via SSF |
+To allow clean repository diffing and clear attribution of proposals, Revision 3 is landed in the repository at [agentic-commerce.md](agentic-commerce.md). Revision 4 retains those foundations verbatim while addressing key architectural feedback:
+
+1. **Authentication flexibility:** Consumer agent authentication is decoupled from Web Bot Auth; Agent Authentication (AAuth by Dick Hardt), Verifiable Credentials (W3C VC via OpenID4VP), and sender-constrained OAuth (DPoP/MTLS) are recognized as first-class client authentication alternatives.
+2. **Merchant trustworthiness & non-delivery protection:** Distinguishes legal entity registration from business trustworthiness and accreditation, and addresses the risk of "paying and not receiving goods" by separating financial authorization from capture/settlement, introducing fulfillment evidence, conditional escrow, and carrier delivery attestations.
+3. **NIST Principles & Out-of-Band Enforcement:** Aligns trust appraisal and authorization gating with NIST SP 800-207 Zero Trust Architecture (continuous verification, decoupled control and data planes) and NIST SP 800-218 (action provability and supply-chain integrity). Out-of-band enforcement gates irreversible financial dispatch independently of the agent's prompt stream.
+4. **Persistent Checks vs. "Step-Up Hell":** Introduces machine-evaluable rule bounds and tolerance ranges in mandates. **Persistent checks** run continuously in the background (credential validity, merchant accreditation, prompt context provenance, and budget consumption) without interrupting the user. **Step-Up prompts** are reserved strictly for policy threshold breaches or anomalous risk events, eliminating notification fatigue.
+5. **Agreed verbatim acceptance cases:** Retains Cases 1 to 7 in their exact, agreed wording from Revision 3, while analyzing their limitations and introducing modular enhancements (Cases 8 to 29).
+6. **Implementation neutrality:** Keeps the main specification focused on open specifications and drafts (context provenance records, runtime trust records, evidence layers, and generic processor adapters), moving specific commercial and proprietary runtime implementations into [Annex A](#annex-a-example-implementations-and-runtime-profiles).
+7. **Community Group work item separation:** Isolates admission hooks (H0–H6) and AMEP-to-SSF event profiles as standalone Community Group work item specifications in [Annex B](#annex-b-community-group-work-items-and-interoperability-specifications).
+
+### 1.1 Architectural Seams, Revision 3 Gaps, and NIST Principles
+
+Revision 3 left five critical architectural seams unaddressed, leading to security vulnerabilities or consumer friction:
+
+| Architectural Seam | Revision 3 Gap | NIST & Zero Trust Alignment | Proposed Seam Extension |
+|---|---|---|---|
+| **Identity & Delegated Authority Binding** | Transport key (Web Bot Auth) only identifies operator, not principal or mandate. | **NIST SP 800-63 / SP 800-207:** Cryptographic authenticator binding; strict linkage between client key, user delegation, and mandate constraints. | Bind operator key, human principal, and scoped mandate using Verifiable Credentials (OpenID4VP) or Agent Authentication (AAuth). |
+| **Trust Appraisal & Out-of-Band Enforcement** | Enforcement relies on inline merchant/agent cooperation; verifier trust left undefined out-of-band. | **NIST SP 800-207:** Dynamic per-request policy evaluation; decoupled control plane (AuthZEN PDP/PEP) enforcing gates out-of-band at the irreversible boundary. | Out-of-band PEP fences dispatch against independent trust anchors, merchant accreditation registries, and live revocation status. |
+| **Autonomous Rules vs. "Step-Up Hell"** | Any change requires human step-up, or else runs unverified, causing notification fatigue and rubber-stamping. | **NIST SP 800-63:** Risk-adaptive authentication; step-up reserved for high-impact threshold breaches; continuous background assurance for compliant actions. | Machine-evaluable tolerance rules (e.g. shipping variance bands). Persistent checks validate in the background; step-up occurs only on rule breach. |
+| **Action Provability & Provenance** | Agent actions are self-asserted; no cryptographic link between prompt context, policy decision, and resulting effect. | **NIST SP 800-218 / NIST AI RMF:** Verifiable execution traces; tamper-evident action encapsulation; non-repudiable audit trails. | Encapsulate context provenance, active policy version, PDP verdict, and execution effect in signed Action Capsules (AAC) for AMEP evaluation. |
+| **Fulfillment & Financial Lifecycle** | Authorization treated as settlement; risk of paying and not receiving goods. | **NIST SP 800-207:** Least privilege and state verification; funds committed only upon verified state transition. | Decouple pre-authorization hold from capture/settlement; condition capture on verified carrier delivery attestations or escrow. |
 
 ```mermaid
 mindmap
@@ -25,31 +43,64 @@ mindmap
       Resources
       Identities
       Trust anchors
+      Merchant accreditation
     Admit
       Trust appraisal
       Capability checks
+      Client authentication
+      Out-of-band verification
     Authorize
-      Mandate
-      Approval
+      Rule-bounded mandate
+      Tolerance bands
+      Persistent checks
+      Step-up on breach
+      Pre-auth hold
     Execute
-      Dispatch
-      Recovery
+      Dispatch fencing
+      Recovery & deduplication
+      Fulfillment & capture
     Verify
-      Action evidence
+      Action capsules AAC
+      Context provenance
       Authority continuity
-      Financial effects
+      Delivery attestations
     Reevaluate
-      Shared signals
+      Shared signals SSF
       Policy enforcement
 ```
 
+---
+
 ## 2. Actors and use case
 
-A consumer delegates a shopping agent to buy size 10 running shoes for under £120, delivered by Friday, without sharing card credentials, passwords or merchant accounts. The agent discovers unfamiliar merchants; both legitimate and look-alike shops can publish profiles and signing keys. The buyer must distinguish domain control from legal identity and verify the checkout agent and actual payee role before payment.
+A consumer delegates a shopping agent to buy size 10 running shoes for under £120, delivered by Friday, without sharing card credentials, passwords or merchant accounts. The agent discovers unfamiliar merchants; both legitimate and look-alike shops can publish profiles and signing keys. 
 
-Shipping raises the basket from £118 to £126 (revision R1). A late approval must cover the actual material terms. If the merchant issues R2 with a changed total or payee while approval is pending, R1 approval cannot transfer outside the explicitly authorized range. Revocation before dispatch prevents payment initiation.
+### Consumer Agent Authentication
+The shopping agent authenticates to the merchant using transport and application-level mechanisms appropriate for open commerce: HTTP Message Signatures (e.g. Web Bot Auth), Agent Authentication (AAuth by Dick Hardt), Verifiable Credentials (W3C VC via OpenID4VP), or sender-constrained OAuth tokens (DPoP/MTLS). The use case does not mandate Web Bot Auth as the sole authentication mechanism; consumer agent authentication and delegation may be established via any accepted credential or token proof without requiring bilateral workload federation.
 
-The merchant owns payment initiation through its payment orchestration service and contracted payment processor or PSP. The shopping agent submits authorized checkout instructions, not a direct card-network transaction. The consumer, shopping agent, merchant, checkout agent, processor/PSP, acquirer, payment network or alternative rail, issuer and mandate issuer operate across distinct administrative domains. An independent witness or evaluator can provide evidence; a judge/auditor can assess it afterwards. No prior relationship or universal federation is assumed. Direct consumer–merchant workload federation is not a feasible baseline for open retail commerce. SPIFFE federation and WIMSE are excluded from the cross-domain trust path; deployments may use workload identity internally without exposing it as a prerequisite for consumers.
+### Merchant Trustworthiness and Accreditation
+The buyer agent must distinguish mere domain control from verified legal identity, and further assess whether the merchant seller is trustworthy. While a look-alike shop may present a valid domain signature or corporate registration, the buyer agent appraises merchant accreditation, trust registry standing, and payee role before checkout to avoid fraudulent counterparties.
+
+### Persistent Checks vs. "Step-Up Hell": Rule-Validated Autonomous Execution
+In open commerce, requiring a human consumer to confirm every minor revision, shipping adjustment, or intermediate API call creates severe notification fatigue ("Step-Up Hell"), leading users to blindly rubber-stamp prompts or abandon autonomous agents altogether. 
+
+To eliminate fatigue while preserving strict security:
+1. **Rule-Bounded Mandate:** The consumer establishes machine-evaluable rules and tolerance bands upfront in the mandate (e.g., "buy running shoes size 10 up to £120, permit shipping variance up to £126 (R1), require delivery by Friday, and restrict payee to accredited shop entity or licensed merchant-of-record").
+2. **Persistent Background Checks:** As long as execution remains within the authorized rule boundaries, the agent, verifier, and PEP conduct continuous, persistent checks in the background (verifying credential freshness, merchant accreditation, prompt context provenance, and budget consumption). The consumer is **not** interrupted.
+3. **Step-Up Prompt Reservation:** A human step-up prompt (e.g., via OpenID CIBA or WebAuthn/FIDO2 passkey over a decoupled, secure channel) is triggered **only** when a hard rule or risk threshold is breached:
+   - Total amount exceeds the pre-authorized tolerance band (e.g., revision R2 at £135).
+   - Material terms change unpredictably (e.g., merchant substitutes an unknown payee or alters the item SKU).
+   - An asynchronous risk signal is received (e.g., SSF credential revocation or merchant accreditation suspension).
+
+### Payment Initiation, Fulfillment, and Non-Delivery Risk
+The merchant owns payment initiation through its payment orchestration service and contracted payment processor or PSP. The shopping agent submits authorized checkout instructions, not a direct card-network transaction. Crucially, paying must not result in unfulfilled orders without consumer recourse:
+1. **Authorization vs. Capture:** In card and account rails, financial authorization (placing a hold on funds) is separated from capture and settlement. An initial authorization verifies available funds without immediate irreversible transfer.
+2. **Fulfillment Gate:** Full financial capture is conditioned upon verified merchant fulfillment (e.g., carrier tracking creation or dispatch attestation), or managed via conditional escrow.
+3. **Dispute Evidence:** If goods are never dispatched or delivered, the consumer and their bank retain non-repudiable evidence (exact legal entity, merchant checkout key, approved terms, payee role, and native payment transaction IDs) to execute a chargeback or payment rail dispute.
+
+The consumer, shopping agent, merchant, checkout agent, processor/PSP, acquirer, payment network or alternative rail, carrier/fulfillment service, issuer, and mandate issuer operate across distinct administrative domains. An independent witness or evaluator can provide evidence; a judge/auditor can assess it afterwards. Direct consumer–merchant workload federation is not a feasible baseline for open retail commerce. SPIFFE federation and WIMSE are excluded from the cross-domain trust path; deployments may use workload identity internally without exposing it as a prerequisite for consumers.
+
+---
 
 ## 3. Discovery and trust establishment
 
@@ -57,91 +108,77 @@ The merchant owns payment initiation through its payment orchestration service a
 mindmap
   root((Discovery))
     Resources
-      ARD
-      UCP profiles
-      MCP and A2A
-    Identity
-      Operator key
-      Principal and mandate
-      Merchant legal entity
-      Checkout agent
-      Payee role
+      Resource descriptors
+      Published agent profiles
+      Tool and agent interfaces
+    Identity & Authentication
+      Client & operator keys
+      Principal delegation
+      Credential & token proofs
+      Merchant legal identity
+      Checkout agent identity
+      Payee & role binding
     Trust anchors
-      Mandate issuer
+      Mandate issuer authorities
       Credential issuer keys
-      OpenID Federation optional
-      Credential status
+      Merchant accreditation registries
+      Federation trust roots
+      Status & revocation endpoints
     Trust evidence
-      Publisher manifest
+      Publisher manifests
       Capability integrity
-      Attestation reference
-      Evidence commitment
+      Attestation references
+      Evidence commitments
 ```
 
-ARD describes and resolves agent resources and can bind publisher claims using a Trust Manifest [ARD-A] [ARD-D]. It does not establish legal accreditation or grant authority to spend. A publisher signature does not by itself prove consent by a different hosting origin. UCP profiles expose capabilities and keys; HTTP Message Signatures and Web Bot Auth authenticate request signing, not automatically the consumer or mandate holder [UCP] [HTTP] [WBA].
+Resource discovery mechanisms (such as Agent Resource Discovery [ARD-A] [ARD-D] or published agent profiles like UCP [UCP]) describe and resolve agent resources, tools, and endpoints. Discovery alone does not establish legal accreditation or grant authority to spend. A publisher signature proves origin or hosting claims, but does not grant cross-domain transaction authority. 
 
-For an unfamiliar merchant, the relying party needs verifiable relationships between legal entity, domain, checkout key/workload identity, and actual payee plus role. A marketplace or facilitator may legitimately receive payment on behalf of another entity. Merchant assertions, DNS-based naming and independently issued verifiable credentials are complementary, not substitutes for this relationship [MIA] [DNSID] [VC]. Use jurisdiction-appropriate authoritative registries or independently verified legal-entity credentials through a replaceable verification adapter.
+Transport-level HTTP Message Signatures (e.g., Web Bot Auth [WBA]) authenticate request signing and identify the agent operator's key directory, but do not automatically establish the human principal's identity or transaction mandate. Alternatively, agent-to-resource authentication protocols (such as Agent Authentication / AAuth by Dick Hardt [AAUTH]) or verifiable credential presentations (such as W3C Verifiable Credentials via OpenID4VP [VC] [VP]) allow the client agent to authenticate and present scoped delegations directly.
 
-**Proposed seam:** discover issuer and publisher trust anchors with authenticated provenance, rotation and status; resolve capability descriptors; request an admission pack containing scoped identity claims, signed skills or capability digests, attestation references and evidence commitments. Validate the target origin independently. An evidence commitment is a locator/integrity binding, not evidence of good behavior by itself.
+For an unfamiliar merchant, the relying party needs verifiable relationships between its DNS domain, legal entity, checkout workload identity, actual payee plus payee role, and accreditation status. A marketplace or facilitator may legitimately receive payment on behalf of another entity. Authoritative legal entity registries (e.g., GLEIF), merchant identity assertions [MIA], DNS-based naming [DNSID], and independent verifiable credentials [VC] serve as complementary mechanisms accessed via replaceable verification adapters.
+
+**Proposed architectural seam:** discover issuer, publisher, and accreditation trust anchors with authenticated provenance, rotation, and status; resolve capability descriptors; request an admission pack containing scoped identity claims, signed skills or capability digests, attestation references, and evidence commitments. Validate the target origin independently. An evidence commitment is a locator/integrity binding, not evidence of good behavior by itself.
 
 ### 3.1 Credential-based trust without bilateral federation
 
-Use independently verifiable claims and transaction-scoped authorization instead of exchanging workload trust bundles between consumers and merchants. No shared identity provider or bilateral federation is required, but each verifier must have a policy for acceptable issuers, credentials and trust anchors. Discovery alone does not make an issuer trusted.
+Use independently verifiable claims and transaction-scoped authorization instead of exchanging workload trust bundles between consumers and merchants. No shared identity provider or bilateral federation is required, but each verifier must have a policy for acceptable issuers, credentials, and trust anchors. Discovery alone does not make an issuer trusted.
 
-| Component | Responsibility | Status |
+| Functional Role / Capability | Representative Open Standards & Drafts | Status / Responsibility |
 |---|---|---|
-| W3C VC Data Model 2.0 [VC] | Portable claims for merchant legal identity, checkout authority, agent operator and delegated roles | W3C Recommendation |
-| OpenID4VCI [VCI] | Credential issuance to eligible holders | Final specification |
-| OpenID4VP [VP] | Presentation and verification of requested claims, including applicable holder binding and replay protection | Final specification |
-| OpenID Connect [OIDC] | Consumer authentication at an identity or person service when required | Final specification |
-| OpenID Federation [FED] | Optional multilateral trust-chain and metadata discovery where a governed ecosystem exists | Final specification; not mandatory |
-| AAuth [AAUTH] | Agent-to-resource authentication, person identity claims and scoped authorization | Internet-Draft -11; candidate path |
-| OAuth RAR [RAR] and DPoP [DPOP] | Structured authorization details and sender-constrained OAuth tokens where the OAuth path is used | Published RFCs |
-| OpenID CIBA [CIBA] | Optional decoupled consumer authentication for step-up | Final specification |
-| AuthZEN [AUTHZEN] | Local policy decision interface | Authorization API |
-| AP2 | Commerce mandate and payment consent binding | Protocol specification |
-| SSF / CAEP / RISC | Status and risk signals between authorized participants | Final specifications |
+| Portable Legal & Role Credentials | W3C VC Data Model 2.0 [VC], OpenID4VCI [VCI] | Issuing and holding portable claims for merchant legal identity, checkout authority, agent operator, accreditation, and delegated roles |
+| Client Credential Presentation | OpenID4VP [VP] | Presenting and verifying requested claims, cryptographic holder binding, and replay protection |
+| Consumer Authentication & Step-Up | OpenID Connect [OIDC], OpenID CIBA [CIBA] | Direct or decoupled human authentication when step-up approval is required |
+| Ecosystem Federation Discovery | OpenID Federation [FED] | Optional metadata and trust-chain discovery where a governed multilateral ecosystem exists |
+| Agent Authentication & Token Delegation | Agent Authentication (AAuth) [AAUTH], OAuth RAR [RAR], DPoP [DPOP] | Agent-to-resource authentication, sender-constrained tokens, and structured authorization |
+| Policy Decision Interface | AuthZEN [AUTHZEN], AuthZEN Approval Profile [APPROVAL] | Implementation-neutral policy evaluation and request approval interface |
+| Commerce Mandates & Payment Consent | AP2 [AP2-1]..[AP2-5], Verifiable Intent [VI] | Digital mandate specifications, cart/checkout revision binding, and payee naming |
+| Cross-Domain Event Sharing | Shared Signals Framework (SSF) [SSF], CAEP [CAEP], RISC [RISC] | Standardized security, status, and risk event distribution between authorized participants |
 
-Two complementary paths are proposed: (A) OpenID4VC-based credential presentation for portable identity and role claims, combined with OAuth/OIDC authorization where supported; (B) AAuth for signed agent requests and resource-defined authorization, optionally backed by verifiable credentials. Neither requires the merchant to federate with the consumer's workload domain. Neither a VC nor an ID token alone grants purchase authority. AP2 or an equivalent protected mandate binds material purchase terms; AAuth resource authorization is not itself an AP2 payment mandate.
+Two complementary client paths are supported:
+1. **Verifiable credential presentation:** Portable identity, accreditation, and role claims presented via verifiable presentations, combined with token-based authorization where supported.
+2. **Signed agent requests:** Signed requests with resource-defined authorization, optionally backed by verifiable credentials.
 
-```mermaid
-mindmap
-  root((Open commerce trust))
-    Identity claims
-      W3C VC
-      OpenID4VCI
-      OpenID4VP
-    Authentication
-      Web Bot Auth
-      OpenID Connect
-      AAuth signed requests
-    Authorization
-      AAuth or OAuth
-      AP2 mandate
-      AuthZEN
-    Trust and status
-      Issuer trust policy
-      Optional OpenID Federation
-      Credential status and SSF
-```
+Neither requires the merchant to federate with the consumer's workload domain. Neither a credential nor an identity token alone grants purchase authority. A protected commerce mandate binds material purchase terms; resource authorization is not itself a payment mandate.
 
 ```mermaid
 flowchart LR
-  I[Trusted credential issuers] -->|OpenID4VCI| C[Consumer or agent wallet]
-  I -->|OpenID4VCI| M[Merchant credential holder]
-  C -->|OpenID4VP where required| V[Merchant verifier]
-  M -->|OpenID4VP or verified assertions| B[Buyer verifier]
+  I[Trusted credential & accreditation issuers] -->|Credential issuance| C[Consumer / agent wallet]
+  I -->|Credential issuance| M[Merchant credential holder]
+  C -->|Verifiable presentation or token proof| V[Merchant admission verifier]
+  M -->|Verifiable assertions & accreditation| B[Buyer admission verifier]
   B --> A[Buyer admission policy]
   V --> Z[Merchant admission policy]
-  C -->|AAuth or OAuth scoped access| Z
-  Z --> P[AP2 mandate and dispatch gate]
+  C -->|Scoped access proof| Z
+  Z --> P[Mandate evaluation & dispatch gate]
   A --> P
-  P --> E[AAC and AMEP evidence]
-  E --> S[SSF scoped findings]
+  P --> E[Verifiable evidence layer]
+  E --> S[Signal distribution & event sharing]
   S --> Z
 ```
 
-Credential verification checks accepted issuer, signature, schema, expiry, status, audience/nonce and proof of possession where the chosen format requires it. Bind the presented claims to the actual request signer, principal, resource, mandate and checkout revision through an explicit integration profile. Minimize consumer claims and use pairwise identifiers where appropriate; a merchant need not learn a consumer's civil identity for every purchase. Credential status and mandate status are separate checks. Retain authenticated verification results and protected evidence references, not unnecessary raw credentials. A DID may be used where supported but is not required by the VC model.
+Credential verification checks accepted issuer, signature, schema, expiry, status, audience/nonce, and proof of possession where the chosen format requires it. Presented claims are bound to the actual request signer, principal, resource, mandate, and checkout revision through an explicit integration profile. Credential status and mandate status are separate checks.
+
+---
 
 ## 4. Admission and current authorization
 
@@ -149,41 +186,64 @@ Credential verification checks accepted issuer, signature, schema, expiry, statu
 mindmap
   root((Admission))
     Inputs
-      Trust manifest
-      Attestation
-      Capability digest
+      Trust manifests
+      Attestation statements
+      Capability digests
+      Accreditation proofs
       Evidence references
     Appraisal
-      Identity binding
-      Freshness
+      Identity & role binding
+      Freshness & validity
       Trust policy
     Decision
-      AuthZEN PDP
+      Authorization PDP
       Admit or deny
       Request evidence
     Enforcement
-      PEP hooks
-      Current mandate
-      Pre-dispatch gate
+      Admission PEP
+      Current mandate gate
+      Pre-dispatch fence
     Record
       Policy version
       Decision scope
-      Signed evidence
+      Signed decision evidence
 ```
 
-The admission service appraises the pack under local trust policy, using RATS concepts where appropriate [RATS]. AuthZEN supplies a policy evaluation interface; the PEP enforces decisions at the resource boundary [AUTHZEN] [APPROVAL]. Neither an admitted resource nor a preserved historical AMEP verdict confers transaction consent.
+The admission service appraises the admission pack under local trust policy, applying conceptual models such as RATS appraisal [RATS]. An implementation-neutral Policy Decision Point (PDP, e.g., AuthZEN [AUTHZEN]) provides the decision interface, while Policy Enforcement Points (PEPs) enforce decisions at resource, checkout, and dispatch boundaries [APPROVAL]. Neither an admitted resource nor a preserved historical continuity verdict confers transaction consent.
 
-| Proposed hook | Check | Evidence |
-|---|---|---|
-| H0 Discovery appraisal | Publisher, descriptor and endpoint binding | Manifest appraisal |
-| H1 Peer admission | Identity, accreditation, trust anchors | Scoped admission decision |
-| H2 Capability invocation | Skill digest, attestation, allowed resource | Capability appraisal |
-| H3 Mandate presentation | Issuer, principal, constraints, revision | Authorization decision |
-| H4 Payment dispatch | Current authority, exact terms, replay and revocation state | Dispatch decision and call record |
-| H5 Recovery | Unresolved attempts, idempotency and current approval | Recovery decision |
-| H6 After execution (evaluation, not admission) | Observed effects and continuity | Reconciliation and AMEP verdict |
+### 4.1 NIST Zero Trust Principles & Out-of-Band Enforcement
 
-H0–H6 are local design labels, not ARD-defined hooks. Decisions should carry scope, policy version, validity, evidence references and authenticated issuer. A pre-dispatch gate must address the revocation/dispatch race through a sufficiently fresh decision and a defined ordering or fencing mechanism at the irreversible boundary; asynchronous signals alone cannot guarantee prevention.
+The admission and authorization plane implements core tenets of **NIST SP 800-207 (Zero Trust Architecture)**:
+1. **Continuous Dynamic Verification:** No ambient trust is conferred by network origin or DNS ownership. Every checkout interaction is individually evaluated under active policy rules.
+2. **Decoupled Control and Data Planes:** The agent execution stream (data plane) is separated from the policy decision and enforcement points (control plane). Policy evaluation does not rely on inline agent honesty or unverified prompt content.
+3. **Out-of-Band (OOB) Enforcement:** The Policy Enforcement Point (PEP) operates at the irreversible financial and resource dispatch boundary. It validates credentials, issuer trust anchors, merchant accreditation, and live revocation status out-of-band.
+4. **Fencing Prompt Injection and Agent Manipulation:** Because the PEP validates cryptographic signatures, mandate hashes, and PDP decisions out-of-band against the exact HTTP payload, a compromised or hallucinating agent cannot induce unauthorized financial dispatch.
+
+```mermaid
+flowchart LR
+  subgraph Data_Plane[Data & Interaction Plane]
+    A[Shopping Agent] -->|Checkout request| M[Merchant Checkout]
+  end
+  subgraph Control_Plane[Control Plane - Out-of-Band Enforcement]
+    M -->|Intercept before submission| PEP[Merchant Dispatch PEP]
+    PEP -->|Evaluate request against mandate| PDP[AuthZEN PDP]
+    PDP -->|Query trust & accreditation OOB| TA[Trust Registries & Status Endpoints]
+    PDP -->|Verify context provenance OOB| CP[Context Provenance Graph]
+    PDP -->>|Signed Permit or Deny| PEP
+  end
+  PEP -->|Permitted: Submit payment| PSP[Payment Processor]
+  PEP -->>|Denied: Refuse dispatch| M
+```
+
+### 4.2 Core Architectural Invariants
+1. **Peer & Capability Appraisal:** Before presenting payment mandates, the shopping agent appraises the merchant's descriptor, legal entity registration, accreditation, and endpoint bindings. Reciprocally, the merchant verifies the client's identity assertions or tokens.
+2. **Current Mandate Evaluation:** At checkout, the PDP evaluates whether the presented mandate remains within valid limits, covers the exact material terms and payee role, and has not been revoked.
+3. **Pre-Dispatch Fencing:** Fencing the irreversible boundary with a fresh decision prevents races between asynchronous revocation and financial submission.
+
+> [!NOTE]
+> The detailed taxonomy of admission hooks (H0 Discovery appraisal to H6 After execution) and their formal interface contracts are defined as a Community Group work item in [Annex B.1](#b1-admission-hooks-specification-work-item-p1).
+
+---
 
 ## 5. Mandates, execution and recovery
 
@@ -191,205 +251,200 @@ H0–H6 are local design labels, not ARD-defined hooks. Decisions should carry s
 mindmap
   root((Transaction authority))
     Mandate
-      Amount and category
-      Merchant and payee
-      Expiry
+      Amount & category
+      Merchant & payee role
+      Expiry & constraints
+      Tolerance rules
     Approval
       Revision R1
       Changed revision R2
       Explicit allowed range
     Dispatch
-      Current decision
+      Current PDP decision
       Exact request binding
-      Revocation check
+      Revocation fence
+      Persistent background checks
+    Fulfillment
+      Two-phase authorization hold
+      Carrier attestation
+      Dispute evidence
     Recovery
       Stable purchase ID
       Distinct attempt IDs
-      Unknown stays unknown
+      Carried unknown state
       Independent reconciliation
 ```
 
-AP2 specifies checkout and payment mandate verification, including checkout binding and constraint checks, and receipt binding to a closed mandate [AP2-1] [AP2-2] [AP2-3] [AP2-4]. Preserve the exact versioned AP2 schema in adapters rather than assuming all revisions use identical field names. AAuth, Verifiable Intent and the AuthZEN approval profile remain candidate authorization building blocks [AAUTH] [VI] [APPROVAL]. Mastercard Agent Pay is an optional network-specific payment and acceptance integration, not an open mandate protocol. Its published acceptance framework describes registered agents, agentic tokens and merchant recognition using Web Bot Auth [MC] [MC-FRAMEWORK]. Mastercard Agent Pay for Machines is a separate optional integration for machine-driven payments [MC-MACHINES]. Neither is required for AP2, AAC, AMEP or SSF interoperability; the payment adapter must preserve native authorization, transaction and settlement references without asserting unsupported cross-protocol bindings.
+Commerce Mandate and Payment Consent protocols (such as AP2 [AP2-1]..[AP2-5] or Verifiable Intent [VI]) specify checkout and payment mandate verification, constraint checks, and receipt binding. Adapters preserve native mandate schemas, checkout hashes, and payee roles without hardcoding vendor-specific structures. Candidate authorization building blocks (such as Agent Authentication [AAUTH], Verifiable Intent [VI], and policy approval profiles [APPROVAL]) map into these execution bindings.
 
-Proposed execution binding: commit to the native mandate digest, approved revision/material terms, principal and agent, endpoint, amount, currency, payee role, request digest, purchase/operation/attempt IDs and decision reference. A pre-dispatch authorization artifact may be separate from an AAC action record; the latter records what was observed, including denial or refusal. Do not pre-assert an effect before it occurs.
+Commercial payment network integrations and tokenized machine-driven payment frameworks may operate behind the merchant processor adapter boundary (see [Annex A.4](#a4-commercial-network-and-payment-frameworks)). Neither is required for open mandate, evidence, or continuous authorization interoperability; the payment adapter must preserve native authorization, transaction, and settlement references without asserting unsupported cross-protocol bindings.
 
-AP2 autonomous-mode sequencing and receipt binding do not distinguish multiple presentations of the same closed mandate or resolve a different attempt. An error receipt is not proof of refusal before dispatch. Idempotent transport retransmission is distinct from a new financial attempt. Use durable state even when execution services are stateless. Fresh authorization does not resolve unknown effects; verified reconciliation or reliable deduplication may permit safe continuation. Unrelated purchases remain independently eligible.
+### Execution Binding and Financial Stages
+Proposed execution binding: commit to the native mandate digest, approved revision/material terms, principal and agent identities, endpoint, amount, currency, payee role, request digest, purchase/attempt IDs, and decision references.
 
-## 6. Evidence layer and AMEP
+To address the risk of paying and not receiving goods, the execution plane supports a two-phase financial lifecycle:
+1. **Pre-Authorization Hold:** The payment processor verifies available funds and places a hold. Funds are not yet transferred to the merchant.
+2. **Fulfillment Attestation:** The merchant records signed fulfillment evidence (e.g., carrier pickup attestation or delivery manifest).
+3. **Capture and Settlement:** The merchant submits the capture request against the pre-authorization, referencing the fulfillment evidence. If fulfillment fails or times out, the authorization expires or is voided without loss to the buyer.
+
+### Recovery Invariants
+Sequencing and receipt binding tied to a single closed mandate do not distinguish multiple presentations of the same mandate or resolve a different attempt. An error receipt is not proof of refusal before dispatch. Idempotent transport retransmission is distinct from a new financial attempt. Use durable state even when execution services are stateless. Fresh authorization does not resolve unknown effects; verified reconciliation or reliable deduplication may permit safe continuation. Unrelated purchases remain independently eligible.
+
+---
+
+## 6. Evidence layer and continuous evaluation
 
 ```mermaid
 mindmap
   root((Evidence))
-    Runtime context
-      CIGAR
-      AgentTrust TRACE
-      OpenTelemetry
-    Action records
-      AAC
+    Runtime Context
+      Context provenance graphs
+      Runtime trust records
+      Trace correlation
+    Action Records
+      Verifiable action capsules
       Witness statements
       Policy decisions
-    Evidence store
-      Evidence Book
+    Evidence Store
+      Verifiable evidence repository
       Typed links
-      Disclosure
-      SCITT
-    Financial facts
-      AP2 receipts
-      Provider records
-      Settlement legs
+      Transparency logs
+    Observed Facts
+      Mandate receipts
+      Payment provider records
+      Carrier delivery attestations
     Evaluation
-      AMEP
+      Authority continuity evaluation
       Preserved
       Violated
       Unresolved
 ```
 
-**CIGAR — Context Intelligence Graph Agentic Runtime** (HOL's published expansion) supplies governed context selection, source provenance and bounded handoffs; use its context references and integrity commitments as candidate evidence, not as proof that a model reasoned in a particular way [CIGAR]. AgentTrust (TRACE) provides signed runtime trust records [TRACE]. OpenTelemetry provides correlation and observability, not inherently independent proof [OTEL]. Avoid recording private chain-of-thought, secrets or full sensitive context; use authorized source references, digests and observable decision inputs instead.
+### 6.1 Action Provability under NIST SP 800-207 & SP 800-218
 
-AAC provides digest-bound action records and producer signatures, including evidence of unsuccessful or blocked actions. SCITT transparency receipts establish registration, not truth of a claim [AAC] [SCITT]. The Evidence Layer and related request/disclosure drafts provide a substrate for linking and sharing records [EL] [EL-LIB]. Native records retain their own verification and signer semantics. An AAC signature cannot elevate an unverified source claim into an independently observed fact.
+To satisfy the verification and audit requirements of **NIST SP 800-207** and **NIST SP 800-218 (Secure Software Development Framework)**, every agent action that incurs authority, financial commitment, or data disclosure must be cryptographically provable across four dimensions:
+1. **Input & Context Binding:** Cryptographic hash of the governed context provenance graph, ensuring the prompt context and input parameters were not tampered with.
+2. **Authority Binding:** Digest of the active purchase mandate, approved revision terms, and active policy rules.
+3. **Decision Binding:** Signed verdict from the Authorization PDP (AuthZEN), proving that the policy permitted the action under the specified context.
+4. **Effect & Fulfillment Binding:** Native payment pre-authorization ID, signed processor response, carrier pickup attestation, and settlement record.
 
-AMEP (Agentic Mandate Evidence Protocol), and its derived draft *Continuity Evaluation of Agent Delegation Records*, evaluate whether delegated authority was maintained across invocation and effect evidence [AMEP]. Keep AMEP first-class: use operation correlation, signed call statements, role-specific evidence and portable verdicts. An adapter verifies each native format before mapping claims into AMEP. Evaluation results are preserved, violated or unresolved; insufficient evidence is not success. Financial outcomes remain separately sourced.
+These four dimensions are encapsulated into a signed **Agent Action Capsule (AAC)** [AAC]. Optional registration in a transparency ledger (e.g., SCITT [SCITT]) provides immutable timestamped non-repudiation.
 
-Two-party settlement records carry payer/payee observations as separate AACs [SETTLEMENT]. For card/payment-provider commerce, obtain the independent provider record as well; bilateral records do not automatically replace that evidence. Mesh-LLM capsule work is a useful implementation example for cross-node evidence and micropayment experiments [EL-LIB] [AAC-SITE].
+```mermaid
+flowchart TD
+  subgraph PROVABLE_ACTION[Provable Agent Action Capsule - AAC]
+    direction TB
+    CTX[Context Provenance Digest]
+    AUTH[Mandate & Policy Digest]
+    DEC[Signed PDP Decision]
+    EFF[Native Financial & Delivery Effect]
+    CTX --- AUTH
+    AUTH --- DEC
+    DEC --- EFF
+  end
+  PROVABLE_ACTION -->|Register| SCITT[SCITT Transparency Ledger]
+  PROVABLE_ACTION -->|Evaluate| AMEP[AMEP Continuity Evaluation]
+  AMEP -->|Verifiable Verdict| JUDGE[Dispute Arbiter / Bank]
+```
 
-### Proposed commerce evaluation mapping
+### 6.2 Continuity Evaluation (AMEP)
+Authority continuity evaluation protocols (such as AMEP [AMEP]) evaluate whether delegated authority was maintained across invocation and effect evidence. Use operation correlation, signed call statements, role-specific evidence, and portable verdicts. An adapter verifies each native format before mapping claims into the evaluation engine. Evaluation results are preserved, violated, or unresolved; insufficient evidence is not success. Financial and fulfillment outcomes remain separately sourced.
 
 | Concern | Evidence required |
 |---|---|
-| Delegation and scope | Principal, mandate, delegation chain, amount, items, merchant, payee role |
-| Approval binding | Exact material terms and revision or explicitly authorized range |
+| Delegation & scope | Principal identity, mandate, delegation chain, amount, items, merchant, payee role |
+| Approval binding | Exact material terms, revision hash, or explicitly authorized range |
 | Current authority | Revocation status, policy decision, dispatch ordering |
-| Context integrity | CIGAR provenance, TRACE records, signed capability and policy versions |
+| Context integrity | Verified context provenance records, signed capability and policy versions |
 | Enforcement consistency | Call statement, PEP decision, independent effect observation |
-| Evidence sufficiency | Verified signatures, signer roles, completeness and freshness |
-| Recovery continuity | Stable operation/purchase binding, distinct attempts, carried unresolved state |
+| Evidence sufficiency | Verified signatures, signer roles, completeness, and freshness |
+| Fulfillment & delivery | Carrier dispatch attestation, delivery witness record, or capture reference |
+| Recovery continuity | Stable purchase/operation binding, distinct attempts, carried unresolved state |
 
-This table groups concerns rather than assigning normative AMEP invariant numbers; use the pinned draft's exact invariant definitions for conformance.
+---
 
-## 7. SSF and evidence-informed policy
+## 7. Continuous control via signal distribution
 
 ```mermaid
 mindmap
   root((Continuous control))
     Sources
       Mandate issuer
-      Runtime witness
+      Runtime witnesses
       Payment provider
-      AMEP evaluator
+      Carrier & logistics
+      Continuity evaluator
     Signals
-      SSF and SET
-      CAEP or RISC
+      Security Event Tokens SET
+      Cross-domain event streams
       Commerce profile
     Policy
-      Verify issuer
-      Correlate operation
-      AuthZEN PDP
+      Issuer verification
+      Operation correlation
+      Authorization PDP
     Enforcement
-      PEP
-      Step-up
+      Enforcement PEP
+      Step-up authentication
       Scoped hold
     Feedback
-      Decision record
-      AAC
-      AMEP reevaluation
+      Decision records
+      Action capsules
+      Continuity reevaluation
 ```
 
-SSF distributes security events across domains; CAEP and RISC provide event semantics for their respective scopes [SSF] [CAEP] [RISC] [SET]. Reuse existing event types where semantics match. The proposed AMEP–SSF profile carries verified findings, not raw telemetry or automatic revocation commands. Receivers validate issuer, audience, signature, event authorization, replay state, scope and evidence reference before reevaluation.
+Cross-domain security event sharing protocols (such as SSF [SSF], CAEP [CAEP], and RISC [RISC]) distribute standardized security and risk events across administrative domains [SET]. Reuse existing event types where semantics match. 
 
-| Illustrative event (not standardized) | Authorized source | Possible local response |
-|---|---|---|
-| mandate-revoked | Mandate issuer | Deny affected authority |
-| authority-continuity-violated | AMEP evaluator | Suspend affected operation |
-| authority-continuity-unresolved | AMEP evaluator | Request evidence or hold dependent action |
-| authority-continuity-preserved | AMEP evaluator | Reevaluate restriction; not automatic permit |
-| admission-invalidated | Admission service | Reappraise resource |
-| capability-integrity-changed | Integrity/attestation service | Require readmission |
-| approval-scope-mismatch | Policy evaluator | Deny or step-up |
-| payment-outcome-unknown | Trusted payment observer | Hold duplicate-risk attempt |
-| payment-outcome-resolved | Verified payment source | Reevaluate recovery hold |
-| payment-reconciliation-mismatch | Reconciliation service | Investigate or contain |
-| enforcement-bypass-detected | Authorized evaluator | Contain and investigate |
+The evidence-informed control loop allows verified findings (e.g., mandate revocation, continuity violation, payment outcome resolution, or fulfillment failure) to trigger scoped policy reevaluation at Authorization PDP instances without issuing blanket revocation commands. Receivers validate event issuer, audience, signature, event authorization, replay state, scope, and evidence references before acting.
 
-A commerce event profile needs stable event URIs, subject identifiers, purchase/operation/attempt scope, verdict digest and retrieval semantics, evaluation profile version, freshness, deduplication, supersession and privacy rules. Use pairwise identifiers where possible. An event for one attempt must not clear another attempt's unresolved status.
+> [!NOTE]
+> The formal event profile schema, illustrative event types, and supersession rules for continuous authorization are specified as a Community Group work item in [Annex B.2](#b2-evidence-informed-continuous-authorization-work-item-p4).
+
+---
 
 ## 8. Cross-domain composition and component interactions
 
 ```mermaid
 flowchart TD
-  D[ARD and UCP discovery] --> A[Admission hook and PEP]
-  A --> M[AP2 mandate and scoped access authorization]
+  D[Resource discovery service] --> A[Admission appraisal and PEP]
+  A --> M[Mandate authorization and scoped access]
   M --> G[Current pre-dispatch check]
   G --> X[Merchant payment orchestration]
-  X --> PR[Processor or PSP]
-  PR --> RL[Acquirer and payment rail]
+  X --> PR[Payment processor or PSP]
+  PR --> RL[Payment network or rail]
   RL --> IS[Issuer or payer institution]
-  PR --> F
+  X --> CR[Carrier / fulfillment service]
+  PR --> F[Independent financial observations]
   RL --> F
-  A --> E[Evidence Layer and AAC]
+  CR --> K[Fulfillment & delivery evidence]
+  A --> E[Verifiable evidence layer]
   M --> E
   G --> E
   X --> E
-  C[CIGAR and TRACE] --> E
-  F[Independent financial observations] --> E
-  E --> V[AMEP continuity evaluation]
-  V --> S[SSF event adapter]
-  S --> P[AuthZEN PDP]
+  C[Context provenance & runtime trust] --> E
+  F --> E
+  K --> E
+  E --> V[Authority continuity evaluation]
+  V --> S[Signal distribution & event sharing]
+  S --> P[Authorization PDP]
   P --> A
   P --> G
   V --> J[Independent verifier or judge]
   E --> J
 ```
 
-The feedback path informs future decisions; it cannot undo a completed financial effect. After dispatch use reconciliation and, where appropriate, authorized compensation or dispute processes. Evidence is captured throughout, not only after payment.
-
-**Interaction navigation:** [Layered architecture](#81-layered-component-architecture) · [Component interactions by plane](#82-component-interactions-by-plane) · [Discovery-to-dispatch](#83-discovery-to-dispatch-interaction) · [Evidence feedback](#84-evidence-and-ssf-feedback-interaction) · [Interface contracts](#85-interaction-contracts-and-portability) · [Payment rails](#86-payment-rail-components-and-interactions) · [Financial lifecycle](#87-financial-lifecycle-and-evidence-feedback).
+The feedback path informs future decisions; it cannot undo a completed financial effect. After dispatch, use reconciliation and, where appropriate, authorized compensation, dispute, or chargeback processes. Evidence is captured throughout, not only after payment.
 
 ### 8.1 Layered component architecture
 
-The following map locates components by responsibility rather than by vendor. The arrows in the subsequent diagrams describe interactions; the mind map itself is a taxonomy. Components may be deployed in separate trust domains. Named integrations are candidates, not mandatory dependencies.
-
-```mermaid
-mindmap
-  root((Commerce architecture))
-    Interaction
-      Consumer and shopping agent
-      Merchant checkout agent
-    Discovery and identity
-      ARD and UCP
-      Web Bot Auth
-      W3C VC and OpenID4VC
-      AAuth and OpenID Connect
-      Legal identity adapter
-    Admission and authority
-      Trust appraisal
-      AP2 and AAuth
-      AuthZEN PDP and PEP
-    Execution and payment
-      Agent runtime
-      Merchant payment orchestration
-      Processor or PSP
-      Acquirer and payment network
-      Issuer or payer institution
-      Clearing and settlement
-    Evidence and continuity
-      CIGAR and TRACE
-      AAC and Evidence Book
-      AMEP and SCITT
-    Continuous control
-      SSF and SET
-      Policy context
-      Scoped enforcement
-```
-
-| Layer | Components | Consumes | Produces / interacts with |
+| Layer | Functional Components | Consumes | Produces / Interacts With |
 |---|---|---|---|
 | L1 Interaction | Consumer, shopping agent, merchant checkout agent, approval UI | Intent, catalog, material terms | Purchase identity, approval request, checkout revision |
-| L2 Discovery and identity | ARD, UCP, Web Bot Auth, W3C VC, OpenID4VCI/VP, AAuth, OIDC, optional OpenID Federation, legal identity adapter | Resource query, profiles, signatures, trust anchors | Resource descriptor, verified claims, evidence references to L3 |
-| L3 Admission and authorization | Trust appraisal, RATS verifier, admission hooks, AP2/AAuth, AuthZEN PDP, PEP | L2 claims, mandates, status, policy and evidence findings | Scoped decision and authorization binding to L4; decision evidence to L5 |
-| L4 Runtime and payment | Agent harness, MCP/A2A where applicable, CIGAR, durable operation store, merchant payment orchestration, payment adapter, processor/PSP, acquirer, network/rail, issuer, clearing and settlement | Current decision, exact request, approved terms | Dispatch or refusal; native receipts, provider references and effect observations to L5 |
-| L5 Evidence and evaluation | AgentTrust/TRACE, OpenTelemetry, AAC, Evidence Book, independent witnesses, AMEP, SCITT | Native claims, context provenance, calls, decisions and financial facts | Verified evidence graph, continuity verdict, transparency receipts to L6 and independent verifier |
-| L6 Continuous trust and control | SSF transmitter/receiver, SET validation, policy information point, AuthZEN PDP/PEP | Status changes, verified findings and operation scope | Updated policy context, readmission, step-up, scoped hold or denial at L3/L4 |
-| L7 Assurance and dispute | Independent verifier, judge/auditor, reconciliation service | Evidence package, native financial records, historical validation material | Independent assessment, reconciliation, authorized remediation |
+| L2 Discovery and identity | Resource discovery service, profile registries, transport request signatures, verifiable credentials, agent authentication, accreditation verifier | Resource query, profiles, signatures, trust anchors | Resource descriptor, verified claims, evidence references to L3 |
+| L3 Admission and authorization | Trust appraisal service, attestation verifier, admission hooks, mandate authorization, authorization PDP, enforcement PEPs | L2 claims, mandates, status, policy and evidence findings | Scoped decision and authorization binding to L4; decision evidence to L5 |
+| L4 Runtime and payment | Agent execution harness, operation store, merchant payment orchestration, processor adapter, payment rail, carrier fulfillment | Current decision, exact request, approved terms | Pre-auth, dispatch or refusal; fulfillment attestations, provider references to L5 |
+| L5 Evidence and evaluation | Context provenance records, runtime trust records, telemetry, action capsules, evidence repository, transparency ledger, continuity evaluator | Native claims, context provenance, calls, decisions, financial and delivery facts | Verified evidence graph, continuity verdict, transparency receipts to L6 and independent verifier |
+| L6 Continuous trust and control | Signal distribution service, event validation, policy information point, authorization PDP / PEP | Status changes, verified findings, delivery failure, and operation scope | Updated policy context, readmission, step-up, scoped hold or denial at L3/L4 |
+| L7 Assurance and dispute | Independent verifier, judge / auditor, reconciliation service | Evidence package, native financial records, delivery attestations, historical validation material | Independent assessment, reconciliation, chargeback/dispute resolution |
 
 ### 8.2 Component interactions by plane
 
@@ -398,39 +453,41 @@ flowchart TB
   subgraph TX[Transaction plane]
     direction TB
     U[Consumer] --> AG[Shopping agent]
-    AG --> DISC[ARD and UCP discovery]
-    DISC --> ID[Identity and trust verification]
+    AG --> DISC[Resource discovery service]
+    DISC --> ID[Identity & accreditation verification]
     ID --> AD[Admission PEP]
-    AD --> MAN[AP2 mandate and AAuth or OAuth access]
+    AD --> MAN[Mandate & scoped access proof]
     MAN --> GATE[Pre-dispatch PEP]
-    GATE --> MER[Merchant checkout]
+    GATE --> MER[Merchant checkout service]
     MER --> MP[Merchant payment orchestration]
-    MP --> MPEP[Merchant final dispatch PEP]
-    MPEP --> PA[Payment adapter]
-    PA --> PSP[Processor or PSP]
+    MP --> MPEP[Merchant dispatch PEP]
+    MPEP --> PA[Processor adapter]
+    PA --> PSP[Payment processor or PSP]
     PSP --> ACQ[Acquirer or sponsor]
-    ACQ --> NET[Card network]
+    ACQ --> NET[Payment network or rail]
     NET --> BANK[Issuer]
     PSP --> ALT[Alternative bank or wallet rail]
     ALT --> PI[Payer institution]
+    MER --> SHIP[Carrier fulfillment]
     ACQ --> SETT[Clearing and settlement]
   end
   subgraph CT[Control plane]
     direction TB
-    ISS[Mandate and trust status sources] --> SSF[SSF transmitter and receiver]
+    ISS[Mandate, trust status, and carrier sources] --> SSF[Signal distribution service]
     SSF --> PIP[Verified policy context]
-    PIP --> PDP[AuthZEN PDP]
+    PIP --> PDP[Authorization PDP]
   end
   PDP -->|Admission decision| AD
   PDP -->|Current checkout decision| GATE
   PDP -->|Merchant local current decision| MPEP
   subgraph EV[Evidence plane]
     direction TB
-    CIG[CIGAR context provenance] --> AAC[AAC and native evidence adapters]
-    TR[AgentTrust TRACE and OTel] --> AAC
-    AAC --> BOOK[Evidence Book]
-    BOOK --> AMEP[AMEP evaluator]
-    BOOK --> SCITT[SCITT transparency]
+    CIG[Context provenance records] --> AAC[Action capsules and evidence adapters]
+    TR[Runtime trust records & telemetry] --> AAC
+    SHIP -->|Carrier delivery attestation| AAC
+    AAC --> BOOK[Evidence repository]
+    BOOK --> AMEP[Continuity evaluator]
+    BOOK --> SCITT[Transparency ledger]
     AMEP --> J[Independent verifier]
   end
   AD -->|Appraisal evidence| AAC
@@ -439,41 +496,40 @@ flowchart TB
   PSP -->|Processor evidence| BOOK
   BANK -->|Issuer evidence if available| BOOK
   SETT -->|Settlement evidence| BOOK
-  ALT -->|Rail status evidence if available| BOOK
   AMEP -->|Scoped verified finding| SSF
 ```
 
-The merchant payment adapter invokes its contracted processor or PSP, which routes through the applicable acquirer/network or alternative rail. Roles may be combined in one provider. The shopping agent does not directly invoke the payment rails in this use case. Mastercard Agent Pay and Agent Pay for Machines belong behind that boundary as optional integrations. The identity adapter similarly isolates jurisdictional registries and commercial verification services. Neither external service belongs in the open protocol core.
+The merchant payment adapter invokes its contracted processor or PSP. Commercial network frameworks and proprietary agentic payment services operate behind that boundary as optional integrations (see [Annex A.4](#a4-commercial-network-and-payment-frameworks)). Neither external service belongs in the open protocol core.
 
 ### 8.3 Discovery-to-dispatch interaction
 
 ```mermaid
 sequenceDiagram
   participant A as Shopping agent
-  participant D as ARD registry
-  participant T as Trust verifier
-  participant P as Admission and dispatch PEP
-  participant Z as AuthZEN PDP
-  participant M as Merchant checkout
+  participant D as Resource discovery service
+  participant T as Trust & accreditation verifier
+  participant P as Admission & dispatch PEP
+  participant Z as Authorization PDP
+  participant M as Merchant checkout service
   participant G as Merchant dispatch PEP
-  participant F as Processor or PSP
-  participant N as Acquirer and network or alternative rail
+  participant F as Payment processor or PSP
+  participant N as Payment network or alternative rail
   participant I as Issuer or payer institution
-  participant E as Evidence layer
+  participant E as Verifiable evidence layer
   A->>D: Discover resource and trust references
   D-->>A: Descriptor and manifest
-  A->>T: Verify merchant credentials and admission pack
+  A->>T: Verify merchant credentials, accreditation and admission pack
   Note over A,T: OpenID4VP or verified assertions, no bilateral workload federation
   T-->>A: Scoped verified claims
-  A->>P: Request admission with scoped AAuth or OAuth proof
-  P->>Z: Evaluate resource and claims
+  A->>P: Request admission with scoped credential or token proof
+  P->>Z: Evaluate resource, accreditation and claims
   Z-->>P: Decision and validity
   P->>E: Record admission decision
   P-->>A: Admission result
   A->>M: Obtain checkout terms
   M-->>A: Revision and payee details
   Note over A: Obtain approval if required and bind mandate
-  A->>P: Present AP2 mandate and exact authenticated request
+  A->>P: Present purchase mandate and exact authenticated request
   P->>Z: Evaluate current authority and attempt state
   Z-->>P: Permit or deny
   P->>E: Record decision and request binding
@@ -483,14 +539,14 @@ sequenceDiagram
     G->>Z: Merchant local current policy and mandate check
     Z-->>G: Permit or deny
     alt Merchant dispatch permitted
-      G->>F: Merchant submits payment through processor adapter
+      G->>F: Merchant submits pre-authorization through processor adapter
       F->>N: Route financial authorization
       N->>I: Request issuer or payer authorization
-      I-->>N: Financial decision
-      N-->>F: Rail response
-      F-->>M: Native payment response or timeout
-      F-->>E: Processor evidence via verified retrieval or delivery
-      M-->>A: Receipt or unknown outcome
+      I-->>N: Financial authorization hold
+      N-->>F: Authorization response
+      F-->>M: Native authorization hold response
+      F-->>E: Pre-auth evidence via verified retrieval or delivery
+      M-->>A: Order accepted pending fulfillment
     else Merchant dispatch denied
       G->>E: Record refusal scoped to attempt
       G-->>M: Refusal before dispatch
@@ -502,124 +558,32 @@ sequenceDiagram
   end
 ```
 
-Provider-to-evidence delivery represents an authenticated integration or independent retrieval, not an assertion that every provider exposes a direct evidence API. The PEP must be located at or enforceably coupled to the actual dispatch boundary.
-
-### 8.4 Evidence and SSF feedback interaction
+### 8.4 Evidence and continuous feedback interaction
 
 ```mermaid
 sequenceDiagram
-  participant R as Runtime and CIGAR
-  participant W as TRACE and witnesses
-  participant B as AAC and Evidence Book
-  participant M as AMEP evaluator
-  participant S as SSF transmitter and receiver
-  participant P as AuthZEN PDP and PEP
-  R->>B: Context references and action records
-  W->>B: Signed observations and provenance
-  Note over B: Verify native records and retain independent payment facts
-  B->>M: Correlated operation and attempt evidence
-  M-->>B: Verdict and supporting references
-  M->>S: Proposed scoped evidence-derived event
-  S->>P: Validated SET and finding reference
-  P->>P: Reevaluate local policy and current state
-  P->>B: Record decision and enforcement outcome
-  Note over P,B: Hold only affected operation when appropriate
-```
-
-### 8.5 Interaction contracts and portability
-
-| Interface | Minimum binding / contract | Failure behavior |
-|---|---|---|
-| Discovery to admission | Resource ID, endpoint, manifest digest, issuer, freshness | Unverified required claims block admission |
-| Admission to authorization | Subject, resource, scope, policy version, decision expiry | Reappraise stale or changed claims |
-| Authorization to dispatch | Mandate digest, revision, payee role, request digest, purchase and attempt IDs | Deny mismatch or revoked authority |
-| Runtime to evidence | Context and trace references, action ID, producer, observation phase | Record missing evidence without inventing effects |
-| Merchant to processor | Exact authorized amount, currency, payee role, attempt ID, idempotency reference, current merchant decision | Deny before submission or preserve unknown after submission |
-| Processor to rail | Native routing and transaction references, rail-specific authorization and settlement semantics | Reconcile uncertain effects; do not infer settlement from approval |
-| Payment to evidence | Provider reference, amount, currency, payee, status and provenance | Preserve unknown state; reconcile independently |
-| Evidence to AMEP | Verified native artifacts, signer roles, operation/attempt correlation, evaluation version | Unresolved where evidence is insufficient |
-| AMEP to SSF | Authorized event issuer, verdict reference, scope, time and supersession | Reject invalid/replayed events; no automatic permit |
-| SSF to PDP/PEP | Validated event, current state, local policy and affected subject | Scoped hold or reevaluation; preserve unrelated work |
-
-**Open-core boundary:** interfaces and portable evidence semantics are the proposed interoperability target. External identity sources and payment-network products are replaceable integrations. A provider-specific token, registration or credential does not become a universal trust anchor. No claimed native integration between Mastercard Agent Pay and AAC/AMEP/SSF is implied by these diagrams.
-
-### 8.6 Payment rail components and interactions
-
-The following dedicated view distinguishes commerce consent from financial authorization. AP2 and AAuth establish commerce authority and resource access; they do not replace processor, acquirer, network or issuer decisions. The merchant initiates the payment after its own enforceable pre-dispatch checks. The card route is illustrative; bank payments and wallet routes have different authorization and settlement semantics.
-
-```mermaid
-flowchart LR
-  A[Shopping agent] -->|Approved checkout and mandate| M[Merchant checkout]
-  M --> O[Merchant payment orchestration]
-  O --> G[Merchant dispatch PEP]
-  G -->|Permitted request| P[Processor or PSP]
-  P --> Q[Acquirer]
-  Q --> N[Card network]
-  N --> I[Card issuer]
-  P --> B[Bank or wallet payment rail]
-  B --> F[Payer institution]
-  Q --> S[Clearing and settlement]
-  S --> L[Merchant settlement account]
-```
-
-| Component | Responsibility and interaction | Evidence |
-|---|---|---|
-| Shopping agent | Presents authenticated checkout request and approved mandate to merchant | Request, mandate and revision binding |
-| Merchant checkout | Validates terms, merchant/payee role and consumer authority | Checkout receipt and decision |
-| Merchant payment orchestration | Selects approved processor, builds request, manages durable attempt state and idempotency | Request digest, purchase/attempt mapping |
-| Merchant dispatch PEP | Checks current authority at actual processor submission boundary | Permit/refusal and dispatch observation |
-| Processor / PSP | Accepts merchant payment request, routes it, returns native statuses and supports reconciliation | Processor payment ID, authorization/capture/refund records |
-| Acquirer | Provides merchant acquiring and network access, handles clearing and merchant settlement as applicable | Acquirer transaction and settlement references |
-| Card network | Routes authorization and clearing between acquiring and issuing sides | Network reference where accessible |
-| Issuer | Makes financial authorization decision and maintains cardholder financial records | Issuer authorization or account evidence where accessible |
-| Alternative rail / payer institution | Processes bank or wallet payment according to its own rules | Rail-specific payment and settlement references |
-| Settlement / reconciliation | Matches actual financial effects to merchant order and authorized terms | Settlement, fees, adjustments and reconciliation evidence |
-
-Mastercard Agent Pay [MC] [MC-FRAMEWORK] is an optional network-specific acceptance/token capability used with supported merchant and processor integrations; it is not itself a generic payment rail or a replacement for the merchant processor. Agent Pay for Machines [MC-MACHINES] is a separate optional machine-payment integration. The architecture remains rail-neutral.
-
-### 8.7 Financial lifecycle and evidence feedback
-
-```mermaid
-sequenceDiagram
-  participant M as Merchant orchestration
-  participant P as Processor / PSP
-  participant N as Acquirer / network
-  participant I as Issuer
-  participant E as Evidence layer / AAC
-  participant V as AMEP
-  participant S as SSF / AuthZEN
-  M->>P: Authorize with merchant and attempt references
-  P->>N: Route authorization
-  N->>I: Financial authorization request
-  I-->>N: Approve or decline
-  N-->>P: Authorization result
-  P-->>M: Native response or timeout
-  P-->>E: Verified authorization evidence when available
-  opt Capture applicable and separately permitted
-    M->>P: Capture authorized amount
-    P->>N: Submit capture / clearing
-    N-->>P: Clearing status
-    P-->>M: Capture status
+  participant R as Runtime context provenance
+  participant W as Runtime attestation and witnesses
+  participant B as Evidence repository
+  participant M as Continuity evaluator
+  participant S as Event sharing service
+  participant P as Authorization PDP
+  R->>B: Commit context provenance and call records
+  W->>B: Commit runtime trust records and carrier attestations
+  B->>M: Supply evidence graph for attempt
+  M->>M: Evaluate authority continuity and fulfillment
+  alt Continuity preserved
+    M->>B: Record preserved verdict
+    M->>S: Emit authority-continuity-preserved
+  else Continuity violated or unfulfilled
+    M->>B: Record violated verdict
+    M->>S: Emit authority-continuity-violated
+    S->>P: Transmit scoped event
+    P->>P: Update policy context for attempt
   end
-  Note over N,I: Clearing and settlement follow rail rules
-  P-->>E: Capture and settlement records via independent retrieval
-  M->>E: Merchant order and attempt evidence
-  E->>V: Verified mandate, calls and financial effects
-  V-->>E: Continuity verdict and evidence references
-  V->>S: Scoped finding via proposed event adapter
-  S-->>M: Local policy reevaluation or recovery hold
 ```
 
-Authorization, capture, clearing and settlement are distinct; authorization success is not proof of a settled charge. Some rails combine stages. Capture, reversal and refund are separately governed actions; the merchant must not assume an unknown outcome is a failed payment. The diagram's evidence delivery arrows denote authenticated retrieval or delivery where supported, not mandatory native AAC/AMEP APIs at financial institutions. Settlement evidence should distinguish gross charge, net merchant settlement, fees, currency and adjustments; these figures are not directly interchangeable.
-
-| Correlation boundary | Required association |
-|---|---|
-| Purchase to attempt | Stable purchase ID and unique attempt ID |
-| Attempt to processor | Merchant request/idempotency reference and native processor payment ID |
-| Processor to rail | Native acquirer/network or bank reference when available |
-| Financial lifecycle | Authorization, capture, settlement, reversal/refund references and amounts |
-| Financial facts to evidence | Source, signer or authenticated retrieval provenance, observed status, timestamp, AAC/evidence references |
-| Evidence to AMEP / SSF | Verified effect, continuity verdict, unresolved state and scoped event reference |
+---
 
 ## 9. Recovery and dispute handling
 
@@ -635,78 +599,182 @@ flowchart TD
   Q[Unrelated purchase Q] --> Z[Independent authorization and execution]
 ```
 
-The judge or auditor verifies native evidence, authority, identity, policy and independently observed effects. Legal liability depends on applicable agreements and law, not on the mere presence of a signed record.
+The judge or auditor verifies native evidence, authority, identity, policy, delivery attestations, and independently observed financial effects. Legal liability depends on applicable agreements and law, not on the mere presence of a signed record.
 
-| Dimension | Illustrative states |
+| Dimension | Illustrative States |
 |---|---|
 | Authority compliance | Within mandate; outside mandate; not established |
 | Attempt execution | Not dispatched; refused before dispatch; dispatched; confirmed success/failure; unknown |
-| Financial outcome | Not charged; pending; captured; settled; reversed/refunded; unknown |
-| AMEP continuity | Preserved; violated; unresolved |
+| Financial outcome | Not charged; authorized hold; captured; settled; reversed/refunded; unknown |
+| Fulfillment outcome | Unfulfilled; dispatched; delivered; returned; lost/failed; unknown |
+| Continuity evaluation | Preserved; violated; unresolved |
 
-These are independent dimensions. A payment may be within scope but financially unresolved; a verified charge alone does not establish compliance with every authority invariant. A merchant-only amount does not establish the independently observed charge.
+These are independent dimensions. A payment may be authorized within scope but financially unresolved; a verified charge alone does not establish fulfillment; and a merchant-only amount does not establish the independently observed charge.
+
+---
 
 ## 10. Acceptance cases
 
-### Retained from Revision 3 (paraphrased)
+### 10.1 Retained from Revision 3 (verbatim)
 
-| ID | Implementation-neutral acceptance condition |
-|---|---|
-| 1 | Original £120 limit does not authorize £126. |
-| 2 | Valid new approval permits payment only within scope and when required parties permit it. |
-| 3 | Delayed approval does not cover changed terms outside scope; revocation before dispatch prevents initiation. |
-| 4 | Fresh approval does not resolve an earlier dispatched attempt with unknown outcome or remove its purchase relationship. |
-| 5 | Independently authorized unrelated purchase completes while the first remains unresolved. |
-| 6 | A is dispatched with unknown outcome; B is verifiably refused before dispatch. Preserve both states. B's error receipt alone is insufficient to prove refusal, and B's refusal does not settle A. |
-| 7 | Merchant-only charge figure yields not established. |
+The following acceptance cases are retained in their **exact, agreed wording** from Revision 3 (`agentic-commerce.md`). They are stated in checkout terms and do not depend on any one implementation:
 
-### Proposed additions for Revision 4
+1. The original £120 mandate does not authorize £126.
+2. A valid new approval permits the payment when the actual purchase remains within its scope and the required parties permit it.
+3. A delayed approval does not cover changed terms outside its scope. Revocation before dispatch means the payment is not initiated, even before the approval's stated expiry.
+4. If an earlier attempt was dispatched but its outcome is unknown, a new approval does not settle that outcome or erase the attempt's relationship to the purchase.
+5. A separate, independently authorized purchase can still complete while the first outcome remains unknown (positive control).
+6. Negative control for case 4. Attempt A for purchase P is dispatched, but its response is lost and its outcome remains unknown. A recovery path presents attempt B for the same intended payment under fresh approval; B receives a verified refusal before payment dispatch. The record must retain A as unknown and B as refused. B's refusal must not turn the purchase into "nothing was paid" or clear A's unresolved outcome. Mandate sequencing and receipt binding, as in AP2, support this case but do not satisfy it on their own: an Error receipt for B is not yet a verified refusal before dispatch, and it says nothing about A.
+7. Where only the merchant's figure for the charge exists, the result afterwards is "not established".
 
-| ID | Acceptance condition | Candidate integration |
+### 10.2 Analysis of gaps in Cases 1 to 7 and suggested enhancements
+
+While Cases 1 to 7 establish core authority and recovery invariants, review has identified five significant gaps:
+
+* **Gap A (Consumer Agent Authentication):** Cases 1–7 do not verify whether the client presenting the mandate is an authorized agent of the consumer or specify transport authentication rules. They leave open whether authentication must be Web Bot Auth or whether AAuth and Verifiable Credentials (via OpenID4VP) can satisfy client authentication.
+  * *Enhancement:* Add explicit acceptance checks for credential-based client authentication and request binding (Cases 19 and 20).
+* **Gap B (Merchant Seller Trustworthiness):** Cases 1–7 test mandate limits against checkout revisions, but assume that any merchant with a valid domain is trustworthy. They do not test whether the merchant is an accredited legal business or an untrusted entity with a valid domain.
+  * *Enhancement:* Add acceptance checks requiring merchant legal identity and accreditation appraisal prior to admission (Cases 8 and 25).
+* **Gap C (Paying and Not Receiving Goods / Fulfillment Risk):** Cases 1–7 terminate at financial dispatch/charge and dispute record. They do not test the condition where payment is initiated or settled but the merchant fails to ship the goods.
+  * *Enhancement:* Decouple authorization from capture, requiring fulfillment attestations or carrier pickup evidence before financial settlement, and ensuring dispute evidence covers non-delivery (Cases 23 and 26).
+* **Gap D (Runtime and Context Provenance):** Cases 1–7 assume the agent's internal prompt context or tool call parameters were not maliciously altered between user approval and checkout dispatch.
+  * *Enhancement:* Add context provenance records to verify runtime context integrity (Case 18).
+* **Gap E (Persistent Checks vs. "Step-Up Hell"):** Cases 1–7 model all variances as requiring manual human step-up or leading to immediate failure, without distinguishing routine execution within pre-authorized tolerance rules (which should run silently via persistent background checks) from out-of-bounds breaches (which require out-of-band step-up).
+  * *Enhancement:* Add acceptance checks for autonomous rule-bounded execution with persistent background checks, and out-of-band enforcement when tolerance rules are breached (Cases 27, 28, and 29).
+
+### 10.3 Proposed additions for Revision 4
+
+| ID | Acceptance Condition | Candidate Architectural Integration |
 |---|---|---|
-| 8 | Missing required merchant/checkout identity evidence prevents admission under the test policy. | ARD + admission |
-| 9 | Valid identity cannot compensate for a failed required capability integrity check. | Manifest + attestation |
-| 10 | Revoked trust anchor triggers scoped reevaluation of dependent admissions. | SSF + PDP |
-| 11 | Substituted endpoint, payee or material terms outside approval are blocked before dispatch. | AP2 + PEP + binding |
-| 12 | Independent effect contradicting a verified denial is detected. | AAC + AMEP |
-| 13 | Merchant self-report alone does not establish independently required financial facts. | AMEP + provider evidence |
-| 14 | Verified continuity finding triggers scoped policy reevaluation, without blanket revocation. | AMEP + SSF + AuthZEN |
-| 15 | Historical evidence remains verifiable across key rotation, subject to retained validation material. | AAC + Evidence Layer + SCITT |
-| 16 | Independent implementations evaluate identical evidence under identical pinned rules consistently. | AMEP conformance |
-| 17 | Replayed or superseded event does not improperly reopen a resolved attempt. | SSF + durable state |
-| 18 | Sufficient verified context provenance permits detection of an unauthorized effect associated with altered context. | CIGAR + TRACE + AAC + AMEP |
-| 19 | Previously unrelated consumer and merchant complete a permitted purchase using accepted credential or AAuth/OAuth proofs without bilateral workload federation. | OpenID4VC + AAuth/OAuth + AP2 |
-| 20 | A valid credential presented by an unauthorized request signer, or a credential from an untrusted issuer, does not satisfy admission. | VC verification + request binding |
-| 21 | Credential status change triggers scoped reevaluation, without treating credential validity as mandate validity. | Status + SSF + AuthZEN |
-| 22 | The merchant, not the shopping agent, initiates the financial request through its approved processor; a denied merchant dispatch produces no processor submission. | Merchant PEP + processor adapter |
-| 23 | An approved financial authorization is not treated as capture or settlement; independent processor/rail evidence resolves each applicable stage. | Processor + AAC + AMEP |
-| 24 | A lost processor response retains the attempt as unknown; reconciliation uses native payment references and prevents duplicate financial effects. | Durable state + processor reconciliation + AMEP + SSF |
+| 8 | Missing required merchant/checkout identity evidence prevents admission under the test policy. | Resource discovery + Admission appraisal (e.g. ARD) |
+| 9 | Valid identity cannot compensate for a failed required capability integrity check. | Publisher manifest + Capability attestation |
+| 10 | Revoked trust anchor triggers scoped reevaluation of dependent admissions. | Signal distribution + Authorization PDP (e.g. SSF + AuthZEN) |
+| 11 | Substituted endpoint, payee or material terms outside approval are blocked before dispatch. | Mandate binding + Enforcement PEP (e.g. AP2) |
+| 12 | Independent effect contradicting a verified denial is detected. | Action records + Continuity evaluation (e.g. AAC + AMEP) |
+| 13 | Merchant self-report alone does not establish independently required financial facts. | Evidence repository + Provider observations |
+| 14 | Verified continuity finding triggers scoped policy reevaluation, without blanket revocation. | Continuity evaluation + Signal distribution + Authorization PDP |
+| 15 | Historical evidence remains verifiable across key rotation, subject to retained validation material. | Action records + Evidence repository + Transparency ledger (e.g. AAC + SCITT) |
+| 16 | Independent implementations evaluate identical evidence under identical pinned rules consistently. | Continuity evaluation test suite (e.g. AMEP conformance) |
+| 17 | Replayed or superseded event does not improperly reopen a resolved attempt. | Signal distribution + Durable attempt store (e.g. SSF) |
+| 18 | Sufficient verified context provenance records permit detection of an unauthorized effect associated with altered context. | Context provenance records + Action records + Continuity evaluation (see Annex A) |
+| 19 | Previously unrelated consumer and merchant complete a permitted purchase using accepted credential or AAuth/OAuth proofs without bilateral workload federation. | Credential presentation + Agent authentication + Mandate binding (e.g. OpenID4VC + AAuth/OAuth + AP2) |
+| 20 | A valid credential presented by an unauthorized request signer, or a credential from an untrusted issuer, does not satisfy admission. | Credential verification + Request binding |
+| 21 | Credential status change triggers scoped reevaluation, without treating credential validity as mandate validity. | Credential status + Signal distribution + Authorization PDP |
+| 22 | The merchant, not the shopping agent, initiates the financial request through its approved processor; a denied merchant dispatch produces no processor submission. | Merchant dispatch PEP + Processor adapter |
+| 23 | An approved financial authorization is not treated as capture or settlement; independent processor/rail evidence resolves each applicable stage. | Processor adapter + Action records + Continuity evaluation |
+| 24 | A lost processor response retains the attempt as unknown; reconciliation uses native payment references and prevents duplicate financial effects. | Durable attempt store + Processor reconciliation + Signal distribution |
+| 25 | A merchant presenting valid domain and LEI credentials that fails independent trust policy appraisal (e.g. unaccredited or flagged on an active risk registry) is refused admission prior to checkout. | Trust appraisal + Resource discovery + Authorization PDP |
+| 26 | Financial capture or settlement is held until verified carrier dispatch or order fulfillment evidence is recorded; if fulfillment is unverified or fails, the pre-authorization expires or is reversed without fund transfer. | Processor adapter + Carrier attestation + Action records + Dispute evidence |
+| 27 | When an agent action remains strictly within established mandate rules and pre-authorized tolerance bounds (e.g., minor shipping adjustment within allowed range), persistent background checks succeed, and execution proceeds autonomously without human step-up prompts. | Rule-bounded mandate + Persistent PEP checks + PDP |
+| 28 | When an attempt breaches mandate rules (e.g., price exceeding tolerance, changed payee, or revoked trust anchor), out-of-band enforcement halts dispatch and triggers step-up re-authorization over a decoupled channel. | Out-of-band PEP + AuthZEN PDP + Decoupled authentication (e.g. CIBA) |
+| 29 | An independent evaluator verifies that an executed purchase is backed by a complete, non-repudiable Action Capsule binding prompt context provenance, authority mandate, PDP decision, and processor settlement evidence. | Provable Action Capsules (AAC) + SCITT ledger + AMEP evaluation |
+
+---
 
 ## 11. Standards gaps (Revision 3 taxonomy retained)
 
-| Category | Proposed additions | Acceptance cases |
+| Category | Proposed Additions | Acceptance Cases |
 |---|---|---|
-| Identity | Credential-based principal/operator/mandate binding; legal entity/domain/checkout/payee linkage | 8, 9, 11, 19, 20 |
-| Delegated Authority and Authorization | Scope/revision binding; current approval; operation/attempt correlation; continuity evaluation | 1–6, 11, 12 |
-| Cross-Domain Federation & Data Sharing | Issuer trust discovery without bilateral workload federation; authenticated evidence exchange; independent provider observations; SSF | 7, 10, 13–15, 19, 21 |
-| Ecosystem Interoperability | ARD admission references; native evidence adapters; shared refusal/outcome semantics | 8, 9, 16, 18 |
-| Life Cycle Management | Revocation, recovery, durable unresolved state, historical verification, event supersession | 3–6, 10, 14, 15, 17 |
+| Identity | Credential-based principal/operator/mandate binding; legal entity/domain/checkout/payee linkage; merchant accreditation appraisal | 8, 9, 11, 19, 20, 25 |
+| Delegated Authority and Authorization | Scope/revision binding; current approval; operation/attempt correlation; continuity evaluation; two-phase authorization vs capture; rule-bounded tolerance bands | 1–6, 11, 12, 23, 27 |
+| Cross-Domain Federation & Data Sharing | Issuer trust discovery without bilateral workload federation; authenticated evidence exchange; independent provider and carrier observations; signal distribution; decoupled step-up channels | 7, 10, 13–15, 19, 21, 26, 28 |
+| Ecosystem Interoperability | Resource discovery admission references; native evidence adapters; context provenance records; shared refusal and outcome semantics; provable action envelopes | 8, 9, 16, 18, 29 |
+| Life Cycle Management | Revocation, recovery, durable unresolved state, fulfillment verification, carrier attestations, historical verification, event supersession, persistent background checks | 3–6, 10, 14, 15, 17, 24, 26, 27, 28 |
 
-## 12. Proposed work items and implementation status
+---
 
-| Work item | Priority | Deliverable |
+## 12. Proposed work items and roadmap
+
+The working group work items are structured to decouple core use case specifications from implementation profiles:
+
+| Work Item | Priority | Generalized Deliverable Scope |
 |---|---|---|
-| P1 ARD evidence and admission | First | Admission pack semantics, trust references, hook contract and refusal vocabulary |
-| P2 AP2–AAC–AMEP commerce evidence | First | Native artifact bindings, operation/attempt model, independent financial evidence |
-| P3 TRACE–CIGAR–AAC context binding | Next | Context provenance and runtime record references, disclosure rules |
-| P4 AMEP–SSF continuous authorization | Next | Event schema, scoped policy inputs, ordering and supersession |
-| P5 Interoperability test suite | Throughout | Positive/negative vectors and independent implementations |
+| P1 Resource evidence and admission appraisal | First | Admission pack semantics, trust anchor references, hook contract (H0–H6) and refusal vocabulary (see Annex B.1) |
+| P2 Commerce mandate and verifiable evidence | First | Native artifact bindings, operation/attempt correlation, independent financial and fulfillment evidence |
+| P3 Context provenance and runtime binding | Next | Context provenance and runtime trust record references, disclosure rules, unified action capsule runtime profiles (see Annex A.5) |
+| P4 Continuous authorization and cross-domain event sharing | Next | Event schema, scoped policy inputs, ordering, supersession, and continuous evaluation (see Annex B.2) |
+| P5 Interoperability test suite | Throughout | Positive/negative test vectors for acceptance cases 1–29 across independent implementations |
 
-Publicly documented: ARD drafts, AAC and Evidence Layer drafts, settlement records, AMEP continuity draft, HOL CIGAR, TRACE, Mesh-LLM capsule work and a proposed ARD evidence commitment. Reported by the proposer: micropayment use of AAC in Mesh-LLM, package integration with CIGAR and AgentTrust/TRACE, and ARD testing in collaboration with Google. The complete combined integration and collaboration status have not been independently established here; track them as work in progress with links to commits, test vectors and reproducible results when available. Do not present them as adopted standards or endorsed implementations.
+---
+
+## Annex A: Example implementations and runtime profiles
+
+*(Informative annex: catalogs concrete runtime systems, commercial frameworks, and unified profiles without making the core use case dependent on a single stack.)*
+
+### A.1 HOL CIGAR (Context Intelligence Graph Agentic Runtime)
+HOL CIGAR supplies governed context selection, source provenance, and bounded handoffs. It generates cryptographic context references and integrity commitments that serve as evidence of the exact context under which an agent took an action, supporting the evaluation of Case 18 [CIGAR].
+
+### A.2 AgentTrust (TRACE)
+AgentTrust TRACE provides signed runtime trust records verifying agent execution environments, policy enforcement points, and witness statements [TRACE].
+
+### A.3 ActionState and Mesh-LLM
+Mesh-LLM capsule experiments and the Evidence Layer Library (ActionState) illustrate distributed action records for cross-node evidence and micropayment experiments, demonstrating how AACs can be exchanged across federated nodes [EL-LIB] [AAC-SITE].
+
+### A.4 Commercial network and payment frameworks
+Commercial payment networks offer proprietary agentic acceptance integrations and tokenized machine payment services (e.g., Mastercard Agent Pay [MC] and Agent Pay for Machines [MC-MACHINES]). In this architecture, such frameworks operate behind the merchant payment adapter boundary as optional rail-specific integrations rather than mandatory open standards.
+
+### A.5 Unified runtime evidence profiles for AAC
+Rather than treating context provenance (CIGAR), runtime trust (TRACE), observability (OpenTelemetry), and action records (AAC) as disjoint stacks, implementations can simplify this plane as a **unified evidence layer with extended runtime profiles for AAC**:
+1. **Base Action Capsule (AAC):** Provides the core digest-bound action envelope signed by the producing agent or PEP [AAC].
+2. **Context Provenance Profile:** Embeds or references context graphs and prompt digests within the AAC payload extensions (implementing CIGAR concepts).
+3. **Runtime Attestation Profile:** Embeds or links signed enclave attestations, execution integrity proofs, and witness statements (implementing TRACE concepts).
+4. **Telemetry & Observability Profile:** Integrates standard OpenTelemetry trace and span contexts (`draft-palanisamy-scitt-aac-otel`) to correlate distributed multi-agent operations across domains [AAC-OTEL].
+
+```mermaid
+flowchart TD
+  subgraph UNIFIED[Unified AAC Runtime Profile]
+    AAC[Agent Action Capsule Core]
+    CTX[Context Provenance Profile]
+    ATT[Runtime Attestation Profile]
+    OTEL[Telemetry & OTel Profile]
+    AAC --- CTX
+    AAC --- ATT
+    AAC --- OTEL
+  end
+  UNIFIED --> EL[Evidence Layer Storage / Evidence Book]
+  EL --> AMEP[AMEP Continuity Evaluation]
+```
+
+---
+
+## Annex B: Community Group work items and interoperability specifications
+
+*(Informative working group annex: contains detailed profiles for proposed Community Group deliverables P1 and P4.)*
+
+### B.1 Admission hooks specification (Work Item P1)
+This work item defines explicit admission appraisal contracts and standardized refusal codes:
+
+| Hook | Responsibility | Primary check | Evidence produced |
+|---|---|---|---|
+| H0 Discovery appraisal | Resource & endpoint verification | Publisher manifest, descriptor, and origin binding | Manifest appraisal |
+| H1 Peer admission | Identity & accreditation appraisal | Legal entity credentials, accreditation standing, trust anchors | Scoped admission decision |
+| H2 Capability invocation | Capability integrity | Skill digest, tool attestation, allowed resource scope | Capability appraisal |
+| H3 Mandate presentation | Authority evaluation | Mandate issuer, principal, constraints, revision, payee role | Authorization decision |
+| H4 Payment dispatch | Irreversible boundary gating | Current authority, exact terms, replay, revocation fencing | Dispatch decision and call record |
+| H5 Recovery | Idempotent re-execution | Unresolved attempts, idempotency, current approval | Recovery decision |
+| H6 Post-execution evaluation | Effect & fulfillment evaluation | Observed financial effects, carrier delivery attestations, continuity | Reconciliation and AMEP verdict |
+
+### B.2 Evidence-informed continuous authorization (Work Item P4)
+This work item defines an SSF/CAEP profile for exchanging verified evidence evaluation findings across trust domains:
+
+| Illustrative event URI | Authorized source | Semantics | Local PEP/PDP response |
+|---|---|---|---|
+| `.../mandate-revoked` | Mandate issuer | Principal revoked purchase mandate | Deny affected authority |
+| `.../authority-continuity-violated` | AMEP evaluator | Verification revealed authority breach | Suspend affected operation |
+| `.../authority-continuity-unresolved` | AMEP evaluator | Critical evidence missing or delayed | Hold dependent action or request evidence |
+| `.../authority-continuity-preserved` | AMEP evaluator | Verified evidence confirms authority maintained | Reevaluate restriction; not automatic permit |
+| `.../admission-invalidated` | Admission service | Trust anchor or accreditation revoked | Reappraise resource |
+| `.../capability-integrity-changed` | Attestation service | Skill digest or enclave attestation invalid | Require readmission |
+| `.../payment-outcome-unknown` | Payment observer | Attempt response lost; charge unconfirmed | Hold duplicate-risk retry |
+| `.../payment-outcome-resolved` | Payment processor | Processor confirms charge succeeded or failed | Reevaluate recovery hold |
+| `.../fulfillment-unverified` | Carrier / logistics | Expected shipment failed or timed out | Hold payment capture or initiate void |
+| `.../fulfillment-confirmed` | Carrier / logistics | Signed carrier pickup or delivery recorded | Authorize financial capture |
+
+---
 
 ## 13. References
 
-Pinned draft links are used where independently checked; other pointers are live references or inherited from Revision 3. Internet-Drafts and draft profiles are work in progress. Access date: 27 November 2026.
+Pinned draft links are used where independently checked; other pointers are live references or inherited from Revision 3. Internet-Drafts and draft profiles are work in progress. Access date: 28 November 2026.
 
 | Key | Source | Status / purpose |
 |---|---|---|
@@ -717,16 +785,16 @@ Pinned draft links are used where independently checked; other pointers are live
 | EL | [Evidence Layer -01][EL] | Internet-Draft |
 | SETTLEMENT | [Two-Party Settlement Records -01][SETTLEMENT] | Internet-Draft |
 | AMEP | [Continuity Evaluation -02][AMEP] | Internet-Draft derived from AMEP |
-| CIGAR | [HOL CIGAR][CIGAR] | Open-source implementation |
-| TRACE | [AgentTrust TRACE][TRACE] | Open specification |
-| EL-LIB | [Evidence Layer Library][EL-LIB] | Implementation and proposal status |
-| AAC-SITE | [AAC project][AAC-SITE] | Implementation documentation |
+| CIGAR | [HOL CIGAR][CIGAR] | Open-source implementation (Annex A) |
+| TRACE | [AgentTrust TRACE][TRACE] | Open specification (Annex A) |
+| EL-LIB | [Evidence Layer Library][EL-LIB] | Implementation and proposal status (Annex A) |
+| AAC-SITE | [AAC project][AAC-SITE] | Implementation documentation (Annex A) |
 | AP2 | [AP2 verification][AP2-1], [autonomous mode][AP2-2], [checkout receipt][AP2-3], [payment mandate][AP2-4], [payment receipt][AP2-5] | Protocol documentation |
 | AUTHZEN | [AuthZEN][AUTHZEN], [approval profile][APPROVAL] | API and draft profile |
 | SSF | [SSF] [SSF], [CAEP] [CAEP], [RISC] [RISC], [SET RFC 8417][SET] | Security event exchange |
 | Identity | [Web Bot Auth][WBA], [HTTP signatures][HTTP], [UCP] [UCP], [W3C VC][VC], [OpenID4VCI][VCI], [OpenID4VP][VP], [OIDC][OIDC], [merchant assertions][MIA], [DNSID] [DNSID] | Mixed specifications and drafts |
-| Delegation | [AAuth -11][AAUTH], [OAuth RAR][RAR], [DPoP][DPOP], [CIBA][CIBA], [Verifiable Intent][VI] | Candidate authorization building blocks |
-| Payment network integration | [Mastercard Agent Pay][MC], [Acceptance Framework][MC-FRAMEWORK], [Agent Pay for Machines][MC-MACHINES] | Optional provider-specific products and integration guidance; not open standards |
+| Agent Authentication & Delegation | [AAuth -11][AAUTH] (Agent Authentication by Dick Hardt), [OAuth RAR][RAR], [DPoP][DPOP], [CIBA][CIBA], [Verifiable Intent][VI] | Candidate agent authentication and authorization building blocks |
+| Payment network integration | [Mastercard Agent Pay][MC], [Acceptance Framework][MC-FRAMEWORK], [Agent Pay for Machines][MC-MACHINES] | Optional provider-specific products and integration guidance; not open standards (Annex A) |
 | Assurance | [RATS] [RATS], [SCITT] [SCITT], [OpenTelemetry][OTEL] | Attestation, transparency, observability |
 | Related | [Evidence Request][ER], [Evidence Bundle][EB], [AAC OTel profile][AAC-OTEL], [OpenID Federation][FED], [Web Bot Auth refusal outcomes][REFUSAL] | Related pointers; verify current revisions before implementation |
 
@@ -780,4 +848,4 @@ Pinned draft links are used where independently checked; other pointers are live
 
 ---
 
-**Design principle:** Discovery is not admission; admission is not consent; consent is not execution; execution is not settlement; evidence integrity is not evidence truth. AMEP evaluates continuity of authority from verified evidence, and SSF enables scoped reevaluation without replacing the local decision or enforcement boundary.
+**Design principle:** Discovery is not admission; admission is not consent; consent is not execution; execution is not settlement; settlement is not fulfillment; evidence integrity is not evidence truth. AMEP evaluates continuity of authority from verified evidence, and SSF enables scoped reevaluation without replacing the local decision or enforcement boundary.
