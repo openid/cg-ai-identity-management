@@ -1,0 +1,186 @@
+/* Public results page — OpenID Foundation AIIM CG, MCP Security Interop Dec 2026.
+   Plain CSS, no framework. Neutral palette so no implementation's brand dominates. */
+
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #1b1f24;
+  --ink-muted: #5b6470;
+  --line: #d9dee5;
+  --line-strong: #b9c1cb;
+  --accent: #0b5cad;        /* links and focus only */
+  --na-stripe: #e4e8ee;
+  --na-bg: #eef1f5;
+  --tile-w: 7.5rem;
+  --tile-h: 4.25rem;
+  --tile-gap: 0.4rem;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.45;
+}
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.wrap { max-width: 1680px; margin: 0 auto; padding: 0 1.5rem; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--surface); padding: .5rem 1rem; }
+.skip:focus { left: 1rem; z-index: 10; }
+
+/* Header */
+.page-header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 1.75rem 0 1.25rem; }
+.kicker { margin: 0 0 .25rem; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-muted); }
+h1 { margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.15; }
+.h1-sub { display: block; font-size: 1.15rem; font-weight: 450; color: var(--ink-muted); margin-top: .15rem; }
+.as-of { margin: .75rem 0 0; font-weight: 600; }
+.lede { max-width: 70ch; color: var(--ink-muted); margin: .5rem 0 0; }
+.toolbar { margin-top: 1rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.toolbar button {
+  font: inherit; font-size: .9rem; padding: .4rem .8rem; border-radius: 6px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.toolbar button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+
+/* Grid */
+.grid { margin: 1.5rem 0; }
+.grid-table {
+  display: grid;
+  grid-template-columns: minmax(9rem, 11rem) repeat(var(--cols), minmax(0, 1fr));
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.gh, .rh, .cell {
+  padding: .6rem;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.grid-table > .last-row { border-bottom: 0; }
+.gh.last, .cell.last { border-right: 0; }
+
+.gh {
+  background: var(--bg);
+  font-weight: 650;
+  font-size: .95rem;
+}
+.gh .sub { display: block; font-weight: 400; color: var(--ink-muted); font-size: .8rem; }
+.gh.all { background: #eef3f9; }
+.cell.all { background: #f7f9fc; }
+
+.rh { background: var(--bg); }
+.rh .label { font-weight: 650; display: block; }
+.rh .count { color: var(--ink-muted); font-size: .85rem; display: block; margin-top: .25rem; }
+
+.cell { display: flex; flex-wrap: wrap; gap: var(--tile-gap); align-content: flex-start; }
+.cell.na {
+  background-color: var(--na-bg);
+  background-image: repeating-linear-gradient(135deg, var(--na-stripe) 0 8px, transparent 8px 16px);
+  color: var(--ink-muted);
+  align-items: center;
+  justify-content: center;
+  font-size: .85rem;
+}
+.cell.na span { background: var(--na-bg); padding: .15rem .5rem; border-radius: 4px; border: 1px solid var(--line); }
+.cell.empty { color: var(--ink-muted); font-size: .85rem; align-items: center; justify-content: center; }
+/* Single-flow rows: the tiles sit in "All applicable flows"; the flow cell points there. */
+.cell.pointer { color: var(--ink-muted); font-size: .85rem; align-items: center; justify-content: center; text-align: center; }
+.cell.pointer span { padding: .15rem .5rem; border: 1px dashed var(--line-strong); border-radius: 4px; }
+
+/* Tiles: uniform size, alphabetical, nothing bigger because of brand */
+.tile {
+  width: var(--tile-w);
+  height: var(--tile-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: .4rem .5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+}
+.tile:hover { border-color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.tile img { max-width: 100%; max-height: 2.2rem; object-fit: contain; display: block; }
+.tile .name { font-size: .82rem;
+  font-weight: 600; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tile.has-logo .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tile .impl { font-size: .72rem; color: var(--ink-muted); line-height: 1.2; margin-top: .2rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tile .flows { font-size: .68rem; color: var(--ink-muted); margin-top: .2rem; letter-spacing: .02em; }
+
+/* Notes */
+.notes { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem 1.5rem; margin: 1.5rem 0; }
+.notes h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+.notes ul { margin: 0; padding-left: 1.2rem; }
+.notes li { margin: .35rem 0; }
+.notes dl { margin: .5rem 0 0; }
+.notes dt { font-weight: 600; margin-top: .5rem; }
+.notes dd { margin: .1rem 0 0 0; color: var(--ink-muted); }
+
+.page-footer { color: var(--ink-muted); font-size: .85rem; padding: 1rem 1.5rem 2rem; }
+.notice { padding: 1rem; background: var(--surface); border: 1px solid var(--line); }
+
+/* Detail page */
+.detail h1 { font-size: 1.6rem; }
+.detail .crumbs { font-size: .9rem; margin: 0 0 .5rem; }
+.detail .summary { font-size: 1.1rem; margin: .5rem 0 1rem; }
+.detail .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem 1.5rem; margin: 1rem 0; }
+.detail table { width: 100%; border-collapse: collapse; }
+.detail th, .detail td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.detail th { font-size: .85rem; color: var(--ink-muted); font-weight: 600; }
+.detail .cta { display: inline-block; padding: .55rem 1rem; border-radius: 6px; background: var(--ink); color: var(--surface); text-decoration: none; font-weight: 600; }
+.detail .other-cells { display: flex; flex-wrap: wrap; gap: .4rem; }
+.detail .other-cells a { padding: .25rem .6rem; border: 1px solid var(--line-strong); border-radius: 999px; text-decoration: none; font-size: .85rem; }
+
+/* Responsive: stack the matrix on narrow screens */
+@media (max-width: 900px) {
+  .grid-table { display: block; border: 0; background: transparent; }
+  .gh { display: none; }
+  .rh { border: 1px solid var(--line); border-radius: 8px 8px 0 0; margin-top: 1rem; }
+  .cell { border: 1px solid var(--line); border-top: 0; }
+  .cell::before {
+    content: attr(data-col);
+    flex-basis: 100%;
+    font-size: .8rem; font-weight: 600; color: var(--ink-muted);
+  }
+  .cell:last-of-type { border-radius: 0 0 8px 8px; }
+  :root { --tile-w: calc(50% - var(--tile-gap) / 2); }
+}
+
+/* Booth view: larger tiles, less prose, higher contrast — meant for a 4K kiosk at ~3 m */
+body.booth { --tile-w: 10rem; --tile-h: 5.25rem; font-size: 1.1rem; }
+body.booth .lede, body.booth .page-footer, body.booth .notes dl { display: none; }
+body.booth .wrap { max-width: none; }
+body.booth h1 { font-size: 2.6rem; }
+body.booth .tile .name { font-size: 1.1rem; }
+body.booth .tile img { max-height: 3rem; }
+
+/* Print / poster */
+@media print {
+  @page { size: A3 landscape; margin: 12mm; }
+  body { background: #fff; font-size: 11pt; }
+  .toolbar, .skip { display: none; }
+  .wrap { max-width: none; padding: 0; }
+  .page-header { border: 0; padding: 0 0 .5rem; }
+  .grid-table { break-inside: auto; border-radius: 0; }
+  .rh, .cell { break-inside: avoid; }
+  .tile { box-shadow: none; }
+  .tile:hover { border-color: var(--line-strong); }
+  .cell.na { background-image: repeating-linear-gradient(135deg, #ddd 0 6px, transparent 6px 12px); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  a { color: inherit; text-decoration: none; }
+  .page-footer { display: block; }
+}

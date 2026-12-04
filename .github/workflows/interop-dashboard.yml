@@ -1,0 +1,63 @@
+# Validates the interop results data on every change and deploys the static
+# results page to GitHub Pages. Scoped to interop-dashboard/** so edits elsewhere
+# in the repo never trigger it.
+#
+# One-time setup (repo admin): Settings → Pages → Source → "GitHub Actions".
+#
+# Published at https://openid.github.io/cg-ai-identity-management/
+#   /gartner-dec-2026/   — Dec 2026 results page
+# Future interops can be added as sibling paths in the "Assemble site" step.
+
+name: Interop dashboard
+
+on:
+  push:
+    branches: [main]
+    paths: ["interop-dashboard/**", ".github/workflows/interop-dashboard.yml"]
+  pull_request:
+    paths: ["interop-dashboard/**", ".github/workflows/interop-dashboard.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interop-dashboard-pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Validate results data and generated files
+        run: python3 scripts/build.py --check
+        working-directory: interop-dashboard/gartner-dec-2026
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/gartner-dec-2026
+          cp -R interop-dashboard/gartner-dec-2026/site/. _site/gartner-dec-2026/
+          cp interop-dashboard/index.html _site/index.html
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
