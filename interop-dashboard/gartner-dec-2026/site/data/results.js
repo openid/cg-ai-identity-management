@@ -125,6 +125,9 @@ window.INTEROP_RESULTS = {
       "results": {
         "server": [
           "oauth"
+        ],
+        "as": [
+          "cimd"
         ]
       }
     },
@@ -756,6 +759,7 @@ window.INTEROP_RESULTS = {
         "oauth": null,
         "cimd": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "curity",

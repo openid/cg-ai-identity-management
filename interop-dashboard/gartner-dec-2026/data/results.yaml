@@ -111,6 +111,7 @@ organizations:
     logs_folder: https://drive.google.com/drive/folders/1Cl6W4WqHoja8qL0jDoZaAMAH8CsR_aVB
     results:
       server: [oauth]
+      as: [cimd]
 
   - id: bravura
     name: Bravura Security
