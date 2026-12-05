@@ -67,13 +67,16 @@
     head.appendChild(el("div", { class: "gh", role: "columnheader", text: "" }));
     head.appendChild(el("div", { class: "gh all", role: "columnheader" }, [
       document.createTextNode("All applicable flows"),
-      el("span", { class: "sub", text: "Demonstrated every flow that applies to the category" })
+      el("span", { class: "sub" }, [
+        document.createTextNode("Demonstrated every flow that applies to the category. "),
+        el("a", { href: "#note-all-flows", text: "What this means" })
+      ])
     ]));
     D.flows.forEach(function (f, i) {
       head.appendChild(el("div", {
         class: "gh" + (i === D.flows.length - 1 ? " last" : ""), role: "columnheader"
       }, [
-        document.createTextNode(f.label),
+        el("a", { href: "#flow-" + f.id, text: f.label, title: "What qualifies a result in " + f.label }),
         f.subtitle ? el("span", { class: "sub", text: f.subtitle }) : null
       ]));
     });
@@ -113,7 +116,11 @@
           ]);
         } else if (row.single_flow === f.id) {
           c = el("div", { class: cls + " pointer", role: "cell", "data-col": f.label, "aria-label": cat.label + " × " + f.label + ": the only applicable flow; " + ids.length + " implementations, listed under all applicable flows" }, [
-            el("span", { text: "Only applicable flow — see “All applicable flows”" })
+            el("span", {}, [
+              document.createTextNode("Only applicable flow — see “"),
+              el("a", { href: "#note-all-flows", text: "All applicable flows" }),
+              document.createTextNode("”")
+            ])
           ]);
         } else if (!ids.length) {
           c = el("div", { class: cls + " empty", role: "cell", "data-col": f.label }, [
@@ -141,17 +148,19 @@
       "Absence from a cell means not demonstrated in this interop, not that the capability is unsupported.",
       "A tile appears only where the interop's Results Matrix records a complete, qualifying result with an independent counterpart. Partial or provisional results are not shown.",
       "Hatched cells mark combinations that do not apply to that category and were not part of the interop.",
-      "The “All applicable flows” column lists implementations that demonstrated every flow that applies to their category. It is derived from the other columns. Where only one flow applies to a category (MCP servers: OAuth; identity providers: EMA), its tiles are shown in this column and the flow's own cell points here.",
+      { id: "note-all-flows", text: "The “All applicable flows” column lists implementations that demonstrated every flow that applies to their category. It is derived from the other columns. Where only one flow applies to a category (MCP servers: OAuth; identity providers: EMA), its tiles are shown in this column and the flow's own cell points here." },
       "A tile repeats where the same implementation was demonstrated in several categories or flows. Tiles are alphabetical and the same size; order and size carry no meaning.",
       "Identity provider × CIMD is shown as not applicable: the interop did not include a separate OpenID Connect sign-in test for CIMD.",
       "Only tests filed by December 1, 2026, 11:59:59 PM PST are included. Test logs for every implementation are public; select a tile to open them."
-    ].forEach(function (t) { ul.appendChild(el("li", { text: t })); });
+    ].forEach(function (t) {
+      ul.appendChild(typeof t === "string" ? el("li", { text: t }) : el("li", { id: t.id, text: t.text }));
+    });
     notes.appendChild(ul);
 
     notes.appendChild(el("h2", { text: "What qualifies a result in each flow", style: "margin-top:1rem" }));
     var dl = el("dl");
     D.flows.forEach(function (f) {
-      dl.appendChild(el("dt", { text: f.label + (f.subtitle ? " — " + f.subtitle : "") }));
+      dl.appendChild(el("dt", { id: "flow-" + f.id, text: f.label + (f.subtitle ? " — " + f.subtitle : "") }));
       dl.appendChild(el("dd", { text: f.qualifies }));
     });
     notes.appendChild(dl);

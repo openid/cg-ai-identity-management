@@ -55,7 +55,9 @@ h1 { margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.15; }
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 8px;
-  overflow: hidden;
+  /* clip, not hidden: overflow:hidden would make the table the scroll container
+     for the sticky column headers and they would never stick to the viewport. */
+  overflow: clip;
 }
 .gh, .rh, .cell {
   padding: .6rem;
@@ -70,9 +72,16 @@ h1 { margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.15; }
   background: var(--bg);
   font-weight: 650;
   font-size: .95rem;
+  /* Column headers stay visible while scrolling through the taller rows. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--line);
 }
 .gh .sub { display: block; font-weight: 400; color: var(--ink-muted); font-size: .8rem; }
 .gh.all { background: #eef3f9; }
+.gh a { color: inherit; }
+.gh .sub a { color: var(--accent); font-weight: 500; }
 .cell.all { background: #f7f9fc; }
 
 .rh { background: var(--bg); }
@@ -130,6 +139,9 @@ h1 { margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.15; }
 .notes dl { margin: .5rem 0 0; }
 .notes dt { font-weight: 600; margin-top: .5rem; }
 .notes dd { margin: .1rem 0 0 0; color: var(--ink-muted); }
+/* Anchor targets reached from the sticky column headers */
+.notes li, .notes dt { scroll-margin-top: 6rem; }
+.notes :target { background: #fff6d6; outline: 2px solid #f0d66a; outline-offset: 4px; border-radius: 3px; }
 
 .page-footer { color: var(--ink-muted); font-size: .85rem; padding: 1rem 1.5rem 2rem; }
 .notice { padding: 1rem; background: var(--surface); border: 1px solid var(--line); }
@@ -177,6 +189,7 @@ body.booth .tile img { max-height: 3rem; }
   .wrap { max-width: none; padding: 0; }
   .page-header { border: 0; padding: 0 0 .5rem; }
   .grid-table { break-inside: auto; border-radius: 0; }
+  .gh { position: static; box-shadow: none; }
   .rh, .cell { break-inside: avoid; }
   .tile { box-shadow: none; }
   .tile:hover { border-color: var(--line-strong); }
