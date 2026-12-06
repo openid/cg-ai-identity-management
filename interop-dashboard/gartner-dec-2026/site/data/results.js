@@ -123,11 +123,13 @@ window.INTEROP_RESULTS = {
       "logo": "aws.png",
       "logs_folder": "https://drive.google.com/drive/folders/1Cl6W4WqHoja8qL0jDoZaAMAH8CsR_aVB",
       "results": {
+        "client": [
+          "oauth",
+          "cimd",
+          "ema"
+        ],
         "server": [
           "oauth"
-        ],
-        "as": [
-          "cimd"
         ]
       }
     },
@@ -693,6 +695,7 @@ window.INTEROP_RESULTS = {
       "cells": {
         "oauth": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "lumoin",
@@ -701,6 +704,7 @@ window.INTEROP_RESULTS = {
         ],
         "cimd": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "lumoin",
@@ -710,6 +714,7 @@ window.INTEROP_RESULTS = {
         "ema": [
           "11ai",
           "anthropic",
+          "aws",
           "choreo",
           "cksaas",
           "lumoin"
@@ -717,6 +722,7 @@ window.INTEROP_RESULTS = {
       },
       "all_flows": [
         "11ai",
+        "aws",
         "choreo",
         "cksaas",
         "lumoin"
@@ -759,7 +765,6 @@ window.INTEROP_RESULTS = {
         "oauth": null,
         "cimd": [
           "11ai",
-          "aws",
           "choreo",
           "cksaas",
           "curity",
