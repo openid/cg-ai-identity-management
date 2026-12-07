@@ -130,6 +130,10 @@ window.INTEROP_RESULTS = {
         ],
         "server": [
           "oauth"
+        ],
+        "as": [
+          "cimd",
+          "ema"
         ]
       }
     },
@@ -765,6 +769,7 @@ window.INTEROP_RESULTS = {
         "oauth": null,
         "cimd": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "curity",
@@ -782,6 +787,7 @@ window.INTEROP_RESULTS = {
         ],
         "ema": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "curity",
@@ -798,6 +804,7 @@ window.INTEROP_RESULTS = {
       },
       "all_flows": [
         "11ai",
+        "aws",
         "choreo",
         "cksaas",
         "curity",

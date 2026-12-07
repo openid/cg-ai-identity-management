@@ -130,6 +130,10 @@
         ],
         "server": [
           "oauth"
+        ],
+        "as": [
+          "cimd",
+          "ema"
         ]
       }
     },
@@ -765,6 +769,7 @@
         "oauth": null,
         "cimd": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "curity",
@@ -782,6 +787,7 @@
         ],
         "ema": [
           "11ai",
+          "aws",
           "choreo",
           "cksaas",
           "curity",
@@ -798,6 +804,7 @@
       },
       "all_flows": [
         "11ai",
+        "aws",
         "choreo",
         "cksaas",
         "curity",
