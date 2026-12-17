@@ -21,7 +21,7 @@ flowchart TB
   subgraph L2["Layer 2: Lifecycle graph, nouns and verbs"]
     R["Recruit"] --> O["Onboard"] --> P["Perform"]
     P --> C["Compensate"] --> X["Offboard"] --> A["Alum"]
-    ID["Identity spine: candidate to employee to alum"]
+    ID["Identity record: candidate to employee to alum"]
   end
   subgraph L1["Layer 1: Ingestion, connector interface"]
     CON["Connectors: events and APIs"]
@@ -46,7 +46,7 @@ flowchart TB
 
 ## Reading the diagram
 
-- Continuity is the identity spine in Layer 2. The person sourced must be
+- Continuity is the identity record in Layer 2. The person sourced must be
   bound to the person interviewed and the person background-checked.
 - A hand-off carries delegation, scope, policy and expiry from the
   registry. A receiver that cannot see the delegation parent answers
